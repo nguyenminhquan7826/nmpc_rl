@@ -95,6 +95,11 @@ target_include_directories(reference_path PUBLIC include)
 target_compile_options(reference_path PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(reference_probe src/reference_probe.cpp)
 target_link_libraries(reference_probe PRIVATE reference_path)
+add_executable(test_numeric_io tests/test_numeric_io.cpp)
+target_link_libraries(test_numeric_io PRIVATE reference_path)
+add_test(NAME numeric_io_contract COMMAND test_numeric_io
+  "${CMAKE_CURRENT_SOURCE_DIR}/examples/research_v20/B_hairpin_slalom/reference.csv"
+  "${CMAKE_CURRENT_BINARY_DIR}/numeric_io_roundtrip.txt")
 if(BUILD_FIXED_NMPC)
   # Reference vectors crossing the solver boundary must use CasADi's C++ ABI.
   target_link_libraries(reference_path PUBLIC casadi::casadi)

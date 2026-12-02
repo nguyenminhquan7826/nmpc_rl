@@ -48,11 +48,9 @@ std::vector<std::string> csv(const std::string &line) {
   result.push_back(trim(value));
   return result;
 }
-double number(const std::string &s) {
-  ensure(!s.empty(), "Missing CSV value");
-  std::size_t used = 0;
-  double x = std::stod(s, &used);
-  ensure(used == s.size() && std::isfinite(x), "Invalid/nonfinite CSV number");
+double number(const std::string &s, const std::string &context) {
+  double x = parse_number(s, context);
+  ensure(std::isfinite(x), "Nonfinite CSV number in " + context);
   return x;
 }
 bool close(double a, double b, double atol, double rtol) {
@@ -77,13 +75,17 @@ ReferencePath ReferencePath::load_csv(const std::string &file) {
   ReferencePath out;
   out.has_time_ = col.count("t_ref_s");
   out.has_index_ = col.count("index");
+  std::size_t line_no = 1;
   while (std::getline(input, line)) {
+    ++line_no;
     if (trim(line).empty())
       continue;
     ensure(line.size() <= 65536, "Reference CSV line too long");
     auto fields = csv(line);
     ensure(fields.size() == header.size(), "Wrong CSV field count");
-    auto get = [&](const std::string &k) { return number(fields[col.at(k)]); };
+    auto get = [&](const std::string &k) {
+      return number(fields[col.at(k)], file + ":" + std::to_string(line_no) + " column " + k);
+    };
     RouteRow row;
     row.s = get("s_m");
     for (int j = 0; j < 6; ++j)

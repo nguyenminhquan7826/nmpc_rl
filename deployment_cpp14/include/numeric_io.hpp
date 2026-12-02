@@ -1,5 +1,8 @@
 #pragma once
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -11,6 +14,25 @@ using Numbers = std::map<std::string, std::vector<double>>;
 inline void ensure(bool ok, const std::string &why) {
   if (!ok)
     throw std::invalid_argument(why);
+}
+// std::stod throws on ERANGE, including representable subnormal doubles.
+ // Preserve those values (some original CAD references contain ~1e-312).
+ // Reject overflow and underflow-to-zero; explicit inf/nan are handled by
+ // the caller's existing field/bounds validation, not silently changed here.
+inline double parse_number(const std::string &token, const std::string &context) {
+  const char *begin = token.c_str();
+  char *end = nullptr;
+  errno = 0;
+  const double value = std::strtod(begin, &end);
+  const int error = errno;
+  ensure(end != begin && end == begin + token.size(),
+         "Invalid number in " + context + ": " + token);
+  const bool representable_underflow =
+      error == ERANGE && std::isfinite(value) && value != 0.0 &&
+      std::abs(value) <= std::numeric_limits<double>::min();
+  ensure(error == 0 || representable_underflow,
+         "Number out of range in " + context + ": " + token);
+  return value;
 }
 inline const std::vector<double> &field(const Numbers &data, const std::string &key,
                                         std::size_t n) {
@@ -43,10 +65,8 @@ inline Numbers read_numbers(const std::string &path, const std::string &version)
     for (long i = 0; i < count; ++i) {
       std::string t;
       ensure(bool(in >> t), "Truncated field: " + key);
-      std::size_t used = 0;
-      double v = std::stod(t, &used);
-      ensure(used == t.size(), "Invalid number");
-      values.push_back(v);
+      values.push_back(parse_number(t, path + " field " + key + "[" +
+                                       std::to_string(i) + "]"));
     }
     data.emplace(key, std::move(values));
   }

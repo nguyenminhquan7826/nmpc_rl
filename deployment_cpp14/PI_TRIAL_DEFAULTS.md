@@ -292,3 +292,14 @@ Dùng --checkpoint và --config như trên khi prepare hardware. Giữ hash gố
 trong provenance, hash mới là hash checkpoint phục hồi. Không thay đổi
 evaluation_config gốc hoặc checkpoint gốc (nếu sau này tìm lại được).
 Cần kiểm tra kết quả mô phỏng mới với kết quả lưu trước khi kết luận tương đương.
+
+### Native numeric parsing of original CAD files
+
+The original B CSV contains representable subnormal double values (e.g.
+1.01322407705e-312). std::stod on Linux can throw ERANGE for these. The
+shared numeric parser preserves representable subnormals, rejects overflow
+and underflow-to-zero, and reports file/field/row/column context. Explicit
+inf bounds remain supported. No reference bytes, weights, dynamics, solver
+settings or learning formulas are changed. Build again and run
+`ctest --test-dir build -R numeric_io_contract --output-on-failure` before
+repeating research parity in a new output directory.
