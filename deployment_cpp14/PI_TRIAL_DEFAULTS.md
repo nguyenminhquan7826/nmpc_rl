@@ -28,7 +28,7 @@ quỹ đạo đánh giá đầy đủ. Đặt xe phù hợp mốc X=0, Y=0 và h
 Các thông số plant và giới hạn giữ nguyên trong hardware_nominal.json:
 m=2.400611620795107 kg, Iz=0.044 kg m², Cf=0.4, Cr=0.35 N/rad,
 lf=0.130952380952381 m, lr=0.119047619047619 m, hệ số cản lăn=0.02,
-g=9.81 m/s², epsilon_v=0.01 m/s. N=20, Ts=80 ms, tốc độ tối đa 0.15 m/s,
+g=9.81 m/s², epsilon_v=0.01 m/s. N=10, Ts=80 ms, tốc độ tối đa 0.15 m/s,
 góc lái tối đa 22.835397 độ, solve budget 60 ms, state timeout 120 ms,
 ACK timeout 100 ms. Đây là thông số nominal, chưa nhận dạng vòng PID thật.
 
@@ -36,6 +36,36 @@ Input xuất ra `hardware_trial_inputs/` và không ghi đè nếu đã tồn t�
 Có thể dùng `prepare --reference /path/to/route.csv --output another_inputs`
 rồi `run fixed --inputs another_inputs`. Công cụ chuẩn bị vẫn kiểm tra
 vận tốc và độ cong; không sửa quỹ đạo không hợp lệ.
+
+## Đối chứng thuật toán nghiên cứu (offline only)
+
+Nguồn chuẩn: ketqua-cad-curriculum tại b03e8027482b9460c756c674149959d56dd839fd.
+N NMPC = 10, Ts nghiên cứu = 71 ms; actor advantage horizon = 20 (không phải N).
+Hardware giữ Ts=80 ms cho bộ lập lịch đã kiểm thử, giới hạn lái 22.835397 độ,
+vx tối đa 0.15 m/s, cho phép đứng yên. Không nới các giới hạn này để tái lập
+mô phỏng cũ. Dữ liệu prepare cũ N=20 không tự cập nhật; dùng thư mục input mới.
+
+```sh
+python tools/research_route_trial.py --profile research --output offline_validation/research_original
+python tools/research_route_trial.py --profile research \
+  --reference examples/compact_refs_5x4/xref_B_hairpin_slalom_5x4.csv \
+  --output offline_validation/research_B
+python tools/hardware_trial.py prepare \
+  --reference examples/compact_refs_5x4/xref_B_hairpin_slalom_5x4.csv \
+  --output hardware_inputs_B_research_n10
+python tools/research_route_trial.py --profile hardware \
+  --inputs hardware_inputs_B_research_n10 --output offline_validation/hardware_B_n10
+```
+
+Profile research chạy Python và C++ bằng compare_route.py, dùng giới hạn
+mô phỏng gốc, chỉ offline. Profile hardware chạy native RK4 với hardware.settings,
+cùng learning config, seed NumPy PCG64, ey=0.05 m mặc định và penalty 10/100
+cho reward học (reward báo cáo không cộng penalty). Không mở UART, không
+mô phỏng motor/PID hoặc lượng tử servo. --ey 0 cho đối chứng với test B cũ.
+Cùng seed/epsilon cho các mode; từng mode khởi tạo độc lập. Không ghi đè output.
+Exit 4 báo parity mismatch ở research hoặc một mode không hoàn thành ở hardware.
+Không tuyên bố ổn định hay kết quả mới trước khi chạy lại. Không chạy Drive
+khi bảo vệ quá tốc và kiểm chứng dừng thực tế chưa hoàn tất.
 
 ## Shadow trước, motor tắt
 
