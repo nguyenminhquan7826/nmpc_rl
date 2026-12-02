@@ -80,7 +80,8 @@ def main():
         p.error("Use a new output directory and build route_controller first")
     config = json.loads(a.config.read_text())
     steps = a.max_steps if a.max_steps is not None else (
-        int(config["settings"]["max_steps"]) if a.profile == "research" and a.reference is None else 6000)
+        int(config["settings"]["max_steps"]) if a.profile == "research" and
+        (a.reference is None or a.reference.name == "reference.csv") else 6000)
     if not 1 <= steps <= 100000 or not 0 <= a.seed <= 2147483647 or not math.isfinite(a.ey):
         p.error("Invalid steps, seed or initial offset")
     learning = config["checkpoint_config"]
@@ -95,7 +96,7 @@ def main():
             p.error("Pass --reference explicitly with a custom evaluation config")
         reference = a.reference or REFERENCE
         if (a.reference is None or reference.name == "reference.csv" or
-                reference.name == Path(config["settings"]["reference"].replace("\\\\", "/")).name) and digest(reference) != config["reference_sha256"]:
+                reference.name == Path(config["settings"]["reference"].replace(chr(92), "/")).name) and digest(reference) != config["reference_sha256"]:
             p.error("Original reference SHA256 mismatch")
         # Original baseline N=10, Ts=.071, steering and state constraints.
         return subprocess.call([

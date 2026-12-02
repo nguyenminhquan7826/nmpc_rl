@@ -1,0 +1,2 @@
+# Preserve the original research CSV byte digests on all platforms.
+*.csv -text
