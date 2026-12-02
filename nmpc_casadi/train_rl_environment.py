@@ -18,6 +18,7 @@ from direct_p_critic import error_from_state
 from gaussian_weight_actor import build_actor_observation
 from rl_paper_core import paper_reward
 from gaussian_state_sensor import GaussianStateSensor
+from state_noise_models import StateNoiseSensor
 
 
 @dataclass(frozen=True)
@@ -37,8 +38,8 @@ class TrainEnvironment:
 
     def __init__(self, *, train_length_m, q_initial, r_initial, p_initial,
                  task_qe, task_re, max_steps, ey, heading_deg, sensor=None):
-        if sensor is not None and not isinstance(sensor, GaussianStateSensor):
-            raise TypeError("sensor must be GaussianStateSensor or None")
+        if sensor is not None and not isinstance(sensor, (GaussianStateSensor, StateNoiseSensor)):
+            raise TypeError("sensor must be GaussianStateSensor, StateNoiseSensor or None")
         self.sensor=sensor
         self.train_length_m=float(train_length_m)
         if not np.isfinite(self.train_length_m) or self.train_length_m<=0:

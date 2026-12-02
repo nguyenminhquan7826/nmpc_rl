@@ -20,6 +20,7 @@ from online_adaptation import adaptive_rollout
 from train_actor_critic import write_checkpoint
 from train_rl_environment import TrainEnvironment
 from gaussian_state_sensor import GaussianStateSensor, EXAMPLE_STD
+from state_noise_models import StateNoiseSensor, NOISE_TYPES
 from training_initialization import TRAIN_REFERENCE_SHA256
 from run_experiment import FixedWeightActor
 
@@ -266,9 +267,17 @@ def main(argv=None):
         help="Six sensor standard deviations in physical state units; default: 0.005 0.005 0.00872665 0.01 0.005 0.005")
     ap.add_argument("--sensor-seed",type=int,default=10000,
         help="Independent sensor RNG stream: base + evaluation seed, shared by all modes")
+    ap.add_argument("--noise-type",choices=NOISE_TYPES,default=None,
+        help="Measurement-noise model from state_noise_models.py (alternative to --sensor-noise)")
+    ap.add_argument("--noise-scale",type=float,default=1.0,
+        help="Multiplier on state_noise_models.BASE_STD for --noise-type")
     args=ap.parse_args(argv)
     if args.sensor_std is not None and not args.sensor_noise:
         ap.error("--sensor-std requires --sensor-noise")
+    if args.noise_type is not None and args.sensor_noise:
+        ap.error("Use either --sensor-noise (legacy Gaussian) or --noise-type, not both")
+    if not np.isfinite(args.noise_scale) or args.noise_scale<0:
+        ap.error("--noise-scale must be finite and nonnegative")
     if args.sensor_seed<0:
         ap.error("--sensor-seed must be nonnegative")
     noise_std=EXAMPLE_STD if args.sensor_std is None else tuple(args.sensor_std)
@@ -309,6 +318,12 @@ def main(argv=None):
             "rl_observation_and_td_use_measured_state":True,
             "reported_cte_and_reward_use_true_plant":True,
             "type":"independent_white_gaussian_experimental_not_sensor_calibration"},
+        "noise_model":(None if args.noise_type is None else
+            StateNoiseSensor(args.noise_type,args.sensor_seed,args.noise_scale).describe()
+            |{"seed_by_evaluation_seed":"sensor_seed + evaluation_seed",
+              "same_noise_by_control_step_across_modes":True,
+              "plant_dynamics_use_true_state":True,
+              "reported_cte_and_reward_use_true_plant":True}),
         "cte_plot_definition":"absolute CTE over all logged steps including initial transient",
         "settings":vars(args)|{"checkpoint":str(args.checkpoint),"reference":str(args.reference),"output":str(args.output)},
         "checkpoint_config":config,
@@ -328,17 +343,25 @@ def main(argv=None):
             elif mode in ADAPTING_MODES+("frozen_sampled",):
                 actor,critic=initialize_adaptation(actor,critic,config,low,high,args.adapt_start)
             terminal_init=config["fixed_Qf"] if mode=="fixed" else config["initial_P"]
+            if args.noise_type is not None:
+                sensor=StateNoiseSensor(args.noise_type,args.sensor_seed+seed,args.noise_scale)
+            elif args.sensor_noise:
+                sensor=GaussianStateSensor(noise_std,args.sensor_seed+seed)
+            else:
+                sensor=None
             env=TrainEnvironment(train_length_m=b.CAD_S_END,
                 q_initial=np.array(config["initial_Q"]),r_initial=np.array(config["initial_R"]),
                 p_initial=np.array(terminal_init),
                 task_qe=np.array(config["Qe_fixed"]),task_re=np.array(config["Re_fixed"]),
                 max_steps=args.max_steps,ey=args.ey,heading_deg=args.heading_deg,
-                sensor=(GaussianStateSensor(noise_std,args.sensor_seed+seed)
-                        if args.sensor_noise else None))
+                sensor=sensor)
             summary,log=run_mode(env,actor,critic,config,mode)
             summary["seed"]=seed
-            summary["sensor_noise_enabled"]=bool(args.sensor_noise)
-            summary["sensor_noise_seed"]=(args.sensor_seed+seed if args.sensor_noise else None)
+            summary["sensor_noise_enabled"]=sensor is not None
+            summary["sensor_noise_seed"]=(args.sensor_seed+seed if sensor is not None else None)
+            summary["noise_type"]=(args.noise_type if args.noise_type is not None
+                                   else ("gaussian_legacy" if args.sensor_noise else "clean"))
+            summary["noise_scale"]=(args.noise_scale if args.noise_type is not None else None)
             records.append(summary);traces[mode]=log
             if args.save_data:
                 folder=args.output/f"seed_{seed}"/mode;folder.mkdir(parents=True)
