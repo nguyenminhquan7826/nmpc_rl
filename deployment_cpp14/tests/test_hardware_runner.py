@@ -16,6 +16,33 @@ def wire(p):return (p+f',{binascii.crc_hqx(p.encode(),0xffff):04X}\r\n').encode(
 def tel(seq,ms,error=0):
  return wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,0,75,0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,{error}')
 class Tests(unittest.TestCase):
+ def test_native_shorthand_replay_and_profile(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);setup(p)
+   inputs=p/'hardware_trial_inputs';inputs.mkdir()
+   for old,new in [('model','initial.model'),('settings','hardware.settings'),('route.csv','reference.csv')]:
+    (inputs/new).write_bytes((p/old).read_bytes())
+   (p/'raw.log').write_bytes(b''.join(tel(i+1,1000+40*i) for i in range(10)))
+   exe=str(EXE.resolve())
+   r=subprocess.run([exe,'--mode','fixed','--input','raw.log'],cwd=p,capture_output=True,text=True)
+   self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+   out=list((p/'hardware_runs').glob('replay_fixed_*'))
+   self.assertEqual(len(out),1)
+   self.assertEqual((out[0]/'tx.log').read_bytes(),b'')
+   rows=list(csv.DictReader(io.StringIO((out[0]/'control.csv').read_text())))
+   self.assertTrue(rows)
+   for row in rows:
+    for field in ['reference_ms','feature_ms','actor_proposal_ms','warm_start_ms','command_mapping_ms','proposal_total_ms','control_compute_ms']:
+     self.assertTrue(math.isfinite(float(row[field])) and float(row[field])>=0,field)
+    self.assertEqual(row['period_ms'],'') # replay is not live timing
+   summary=(out[0]/'summary.txt').read_text()
+   self.assertIn('actor_proposal_mean_ms=',summary)
+   self.assertIn('control_compute_max_ms=',summary)
+   self.assertNotIn('actor_update_mean_ms=',summary)
+   r=subprocess.run([exe,'--mode','fixed','--drive'],cwd=p,capture_output=True,text=True)
+   self.assertNotEqual(r.returncode,0)
+   self.assertIn('explicit x0/y0/yaw0-deg',r.stderr)
+   self.assertEqual(len(list((p/'hardware_runs').iterdir())),1)
  def test_native_session_contract(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);setup(p)
@@ -45,6 +72,123 @@ class Tests(unittest.TestCase):
     try:sent=os.read(master,4096)
     except BlockingIOError:sent=b''
     self.assertEqual(sent,b'');self.assertIn('telemetry_timeout',(p/'out/summary.txt').read_text())
+   finally:
+    if proc.poll() is None:proc.kill();proc.wait()
+    os.close(master);os.close(slave)
+ def test_live_shadow_host_period_not_gated_by_imu_clock(self):
+  # Two 39 ms MCU increments are <80 ms, though frames arrive every 40 ms
+  # on the host. The old gate forced three frames per control step.
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p);master,slave=pty.openpty()
+   proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+     '--startup-discard-ms','0','--duration','1.5'],
+     stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   try:
+    deadline=time.monotonic()+3
+    while termios.tcgetattr(slave)[3]&termios.ICANON:
+     self.assertLess(time.monotonic(),deadline);time.sleep(.005)
+    start=time.monotonic();seq=1
+    while proc.poll() is None and time.monotonic()-start<3:
+     if time.monotonic()>=start+.04*(seq-1):
+      os.write(master,tel(seq,1000+39*(seq-1)));seq+=1
+     time.sleep(.001)
+    out,err=proc.communicate(timeout=3);self.assertEqual(proc.returncode,0,out+err)
+    summary=dict(x.split('=',1) for x in (p/'out/summary.txt').read_text().splitlines())
+    self.assertEqual(summary['scheduler'],'host_periodic_shadow')
+    self.assertEqual(summary['actor_updates'],'0');self.assertEqual(summary['critic_updates'],'0')
+    self.assertEqual((p/'out/tx.log').read_bytes(),b'')
+    rows=list(csv.DictReader(io.StringIO((p/'out/control.csv').read_text())))
+    self.assertGreaterEqual(len(rows),12)
+    dt=[float(b['imu_ms'])-float(a['imu_ms']) for a,b in zip(rows,rows[1:])]
+    self.assertTrue(all(v>0 for v in dt),'stale sample reused')
+    self.assertGreater(sum(v<=80 for v in dt),len(dt)//2,dt)
+    period=(float(rows[-1]['host_s'])-float(rows[0]['host_s']))/(len(rows)-1)
+    self.assertLess(period,.095)
+   finally:
+    if proc.poll() is None:proc.kill();proc.wait()
+    os.close(master);os.close(slave)
+ def test_periodic_drive_ack_and_feedback_deadline(self):
+  # 39 ms increments on MCU, 40 ms on host. At an 80 ms host slot
+  # a 78 ms feedback interval must be accepted. Withhold feedback
+  # after the third acknowledged RUN: no fourth RUN is permitted.
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p);master,slave=pty.openpty()
+   os.set_blocking(master,False)
+   proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+    '--startup-discard-ms','0','--duration','2','--mode','critic_adapt',
+    '--drive','--x0','0','--y0','0','--yaw0-deg','0'],
+    stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   try:
+    start=time.monotonic();seq=1;next_tel=start+.06;buf=b'';last_seq=0;actions=[]
+    run_times=[]
+    while proc.poll() is None and time.monotonic()-start<4:
+     now=time.monotonic()
+     if now>=next_tel and len(run_times)<3 and not(termios.tcgetattr(slave)[3]&termios.ICANON):
+      ms=1000+int((next_tel-start)*975)
+      os.write(master,tel(seq,ms));seq+=1;next_tel+=.04
+     try:buf+=os.read(master,4096)
+     except BlockingIOError:pass
+     while b'\n' in buf:
+      line,buf=buf.split(b'\n',1);v=line.decode().strip().split(',')
+      if v[0]!='CTL':continue
+      req=int(v[2]);action=v[3];actions.append(action)
+      if action!='STOP':last_seq=req
+      if action=='RUN':run_times.append(time.monotonic())
+      ms=1000+int((time.monotonic()-start)*975)
+      os.write(master,wire(f'ACK,1,{req},{int(action!="STOP")},0,{ms},{last_seq}'))
+     time.sleep(.001)
+    out,err=proc.communicate(timeout=2);self.assertEqual(proc.returncode,2,out+err)
+    summary=dict(x.split('=',1) for x in (p/'out/summary.txt').read_text().splitlines())
+    self.assertEqual(summary['scheduler'],'host_periodic_drive')
+    self.assertEqual(summary['reason'],'drive_slot_deadline')
+    self.assertEqual(summary['drive_deadline_misses'],'1')
+    self.assertEqual(summary['critic_updates'],'2')
+    self.assertEqual(len(run_times),3)
+    self.assertTrue(all(.065<=b-a<=.095 for a,b in zip(run_times,run_times[1:])),run_times)
+    tx=[row.split(',')[3] for row in (p/'out/tx.log').read_text().splitlines()]
+    self.assertEqual(tx[:5],['STOP','ARM','RUN','RUN','RUN'])
+    self.assertTrue(tx[5:] and set(tx[5:])=={'STOP'})
+   finally:
+    if proc.poll() is None:proc.kill();proc.wait()
+    os.close(master);os.close(slave)
+ def test_drive_faster_sensor_clock_phase_trim(self):
+  # Reproduce Pi/MCU relative drift: telemetry every 38 ms host, 40 ms MCU.
+  # A fixed 80 ms host schedule eventually skips a valid two-frame interval.
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p);master,slave=pty.openpty()
+   os.set_blocking(master,False)
+   proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+    '--startup-discard-ms','0','--duration','2.6','--mode','fixed',
+    '--drive','--x0','0','--y0','0','--yaw0-deg','0'],
+    stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   try:
+    start=time.monotonic();first=start+.06;seq=1;buf=b'';last_seq=0
+    while proc.poll() is None and time.monotonic()-start<5:
+     now=time.monotonic();due=first+.038*(seq-1)
+     if now>=due and not(termios.tcgetattr(slave)[3]&termios.ICANON):
+      os.write(master,tel(seq,1000+40*(seq-1)));seq+=1
+     try:buf+=os.read(master,4096)
+     except BlockingIOError:pass
+     while b'\n' in buf:
+      line,buf=buf.split(b'\n',1);v=line.decode().strip().split(',')
+      if v[0]!='CTL':continue
+      req=int(v[2]);action=v[3]
+      if action!='STOP':last_seq=req
+      ms=1000+int((time.monotonic()-first)*40/.038)
+      os.write(master,wire(f'ACK,1,{req},{int(action!="STOP")},0,{ms},{last_seq}'))
+     time.sleep(.001)
+    out,err=proc.communicate(timeout=2);self.assertEqual(proc.returncode,0,out+err)
+    summary=dict(x.split('=',1) for x in (p/'out/summary.txt').read_text().splitlines())
+    self.assertEqual(summary['drive_feedback_policy'],'buffered_phase_trim')
+    self.assertEqual(summary['drive_deadline_misses'],'0')
+    rows=list(csv.DictReader(io.StringIO((p/'out/control.csv').read_text())))
+    self.assertGreater(len(rows),25)
+    self.assertTrue(all(float(b['imu_ms'])-float(a['imu_ms'])==80 for a,b in zip(rows,rows[1:])))
+    self.assertTrue(all(0<=float(x['sample_receipt_age_ms'])<=45 for x in rows))
+    self.assertLess(float(summary['drive_phase_trim_sum_ms']),0)
+    self.assertTrue(all(65<=float(x['period_ms'])<=95 for x in rows[1:]))
+    tx=[row.split(',')[3] for row in (p/'out/tx.log').read_text().splitlines()]
+    self.assertEqual(tx[-1],'STOP')
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
     os.close(master);os.close(slave)
@@ -85,6 +229,12 @@ class Tests(unittest.TestCase):
      summary=(p/'out/summary.txt').read_text();self.assertIn('reason=fusion_unhealthy',summary);self.assertGreaterEqual(run_count,3)
      updates=int(dict(x.split('=',1) for x in summary.splitlines())['critic_updates'])
      self.assertEqual(updates>0,mode in ['critic_adapt','full_adapt'])
+     self.assertIn('run_ack_wait_mean_ms=',summary)
+     transitions=list(csv.DictReader(io.StringIO((p/'out/transitions.csv').read_text())))
+     self.assertTrue(transitions)
+     for row in transitions:
+      for key in ('feedback_ms','observe_total_ms','actor_update_ms','critic_evaluate_ms','critic_update_ms','run_ack_wait_ms'):
+       self.assertTrue(math.isfinite(float(row[key])) and float(row[key])>=0,key)
      self.assertEqual((p/'out/tx.log').read_text().strip().splitlines()[-1].split(',')[3],'STOP')
     finally:
      if proc.poll() is None:proc.kill();proc.wait()
@@ -126,10 +276,66 @@ class Tests(unittest.TestCase):
     self.assertEqual(tx[:3],['STOP','ARM','RUN'])
     self.assertTrue(tx[3:] and set(tx[3:])=={'STOP'})
     self.assertIn('reason=operator_stop',(p/'out/summary.txt').read_text())
+    self.assertIn('final_stop_confirmed=1',(p/'out/summary.txt').read_text())
     self.assertEqual(termios.tcgetattr(terminal),original)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
     for fd in (master,slave,keys,terminal):os.close(fd)
+ def test_active_duration_and_final_stop_ack(self):
+  # Wait longer than requested active duration before pressing r.
+  # Verify duration is independent of startup and final STOP must be ACKed.
+  for stop_reply in ('valid','missing','armed','wrong_seq'):
+   with self.subTest(stop_reply=stop_reply),tempfile.TemporaryDirectory() as d:
+    p=Path(d);args=setup(p);master,slave=pty.openpty();keys,terminal=pty.openpty()
+    os.set_blocking(master,False)
+    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+     '--startup-discard-ms','0','--duration','.65','--start-timeout','3',
+     '--drive','--keyboard','--x0','0','--y0','0','--yaw0-deg','0'],
+     stdin=terminal,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+     start=time.monotonic();next_tel=start;seq=1;buf=b'';actions=[];last_seq=0
+     pressed=False;run_times=[];stop_times=[]
+     while proc.poll() is None and time.monotonic()-start<5:
+      now=time.monotonic();ms=1000+int((now-start)*1000)
+      if now>=next_tel and actions:
+       os.write(master,tel(seq,ms));seq+=1;next_tel=now+.04
+      if now-start>.9 and not pressed:
+       self.assertEqual(actions,['STOP']);os.write(keys,b'r');pressed=True
+      try:buf+=os.read(master,4096)
+      except BlockingIOError:pass
+      while b'\n' in buf:
+       line,buf=buf.split(b'\n',1);v=line.decode().strip().split(',')
+       if v[0]!='CTL':continue
+       req=int(v[2]);action=v[3];actions.append(action)
+       if action!='STOP':last_seq=req
+       if action=='RUN':run_times.append(now)
+       armed=int(action!='STOP')
+       if action=='STOP' and len(actions)>1:
+        stop_times.append(now)
+        if stop_reply=='missing':continue
+        if stop_reply=='armed':armed=1
+        if stop_reply=='wrong_seq':req=(req-1)&0xffffffff
+       os.write(master,wire(f'ACK,1,{req},{armed},0,{ms},{last_seq}'))
+      time.sleep(.001)
+     out,err=proc.communicate(timeout=2)
+     self.assertEqual(proc.returncode,0 if stop_reply=='valid' else 2,out+err)
+     summary=dict(x.split('=',1) for x in (p/'out/summary.txt').read_text().splitlines())
+     self.assertEqual(summary['reason'],'duration_completed')
+     self.assertEqual(summary['active_started'],'1')
+     self.assertGreater(float(summary['active_start_host_s']),.65)
+     self.assertTrue(.55<=float(summary['active_duration_s'])<=.67,summary)
+     self.assertGreaterEqual(len(run_times),6)
+     self.assertTrue(stop_times)
+     self.assertEqual(summary['final_stop_confirmed'],str(int(stop_reply=='valid')))
+     self.assertEqual(summary['final_stop_status'],{'valid':'confirmed','missing':'ack_timeout','armed':'rejected_or_armed','wrong_seq':'ack_timeout'}[stop_reply])
+     tx=[row.split(',')[3] for row in (p/'out/tx.log').read_text().splitlines()]
+     self.assertEqual(tx[:2],['STOP','ARM'])
+     first_stop=tx.index('STOP',2)
+     self.assertTrue(all(x=='STOP' for x in tx[first_stop:]))
+     if stop_reply=='valid':self.assertEqual(len(tx[first_stop:]),1)
+    finally:
+     if proc.poll() is None:proc.kill();proc.wait()
+     for fd in (master,slave,keys,terminal):os.close(fd)
  def test_busy_serial_is_never_written_by_second_owner(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p);master,slave=pty.openpty()

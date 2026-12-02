@@ -1,8 +1,10 @@
 #include "hardware_session.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <deque>
 #include <fcntl.h>
 #include <iostream>
 #include <poll.h>
@@ -23,12 +25,12 @@ double seconds(Clock::time_point t) {
 }
 struct Serial {
   int fd = -1;
-  bool drive = false, owned = false;
+  bool drive = false, owned = false, stop_confirmed = false;
   std::uint32_t sequence = 0;
   std::ofstream *tx = nullptr;
   ~Serial() {
     if (fd >= 0) {
-      if (drive && owned) {
+      if (drive && owned && !stop_confirmed) {
         try {
           send(command_frame(++sequence, "STOP", 0, 75));
         } catch (...) {
@@ -133,6 +135,7 @@ struct Options {
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
   unsigned seed = 0;
+  double start_timeout = 60;
 };
 Options options(int argc, char **argv) {
   Options o;
@@ -179,6 +182,8 @@ Options options(int argc, char **argv) {
         o.duration = n;
       else if (a == "--startup-discard-ms")
         o.discard_ms = n;
+      else if (a == "--start-timeout")
+        o.start_timeout = n;
       else if (a == "--seed") {
         ensure(n >= 0 && n <= 2147483647 && std::floor(n) == n, "Invalid seed");
         o.seed = static_cast<unsigned>(n);
@@ -186,19 +191,38 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
-  ensure(!o.model.empty() && !o.settings.empty() && !o.reference.empty() &&
-             !o.output.empty(),
-         "Required: --model --settings --reference --output; plus --device or "
-         "--input; default is shadow");
+  const bool shorthand = o.model.empty() || o.settings.empty() ||
+      o.reference.empty() || o.output.empty() ||
+      (o.device.empty() && o.input.empty());
+  if (o.model.empty()) o.model = "hardware_trial_inputs/initial.model";
+  if (o.settings.empty()) o.settings = "hardware_trial_inputs/hardware.settings";
+  if (o.reference.empty()) o.reference = "hardware_trial_inputs/reference.csv";
+  if (o.device.empty() && o.input.empty()) o.device = "/dev/ttyACM0";
+  // Preserve explicit legacy/PTY CLI; shorthand drive always waits for r.
+  if (o.drive && shorthand) o.keyboard = true;
   ensure(o.device.empty() != o.input.empty(),
          "Choose exactly one device or replay input");
   ensure(!o.drive || (!o.device.empty() && o.x && o.y && o.yaw),
          "Drive requires serial and explicit x0/y0/yaw0-deg");
   ensure(!o.keyboard || o.drive, "--keyboard requires --drive");
   ensure(o.duration > 0 && o.duration <= 3600 && o.discard_ms >= 0 &&
-             o.discard_ms <= 10000,
-         "Invalid duration/discard");
+             o.discard_ms <= 10000 && o.start_timeout > 0 &&
+             o.start_timeout <= 600,
+         "Invalid duration/discard/start-timeout");
   return o;
+}
+std::string default_output(const Options &o) {
+  const std::string parent = "hardware_runs";
+  if (::mkdir(parent.c_str(), 0755) != 0) {
+    ensure(errno == EEXIST, "Cannot create hardware_runs");
+    struct stat st{};
+    ensure(::stat(parent.c_str(), &st) == 0 && S_ISDIR(st.st_mode),
+           "hardware_runs is not a directory");
+  }
+  const auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::system_clock::now().time_since_epoch()).count();
+  return parent + "/" + (o.drive ? "drive_" : o.input.empty() ? "shadow_" : "replay_")
+      + o.mode + "_" + std::to_string(stamp) + "_" + std::to_string(::getpid());
 }
 void copy_file(const std::string &a, const std::string &b) {
   std::ifstream in(a, std::ios::binary);
@@ -211,7 +235,19 @@ void copy_file(const std::string &a, const std::string &b) {
 int main(int argc, char **argv) {
   using namespace deployment;
   try {
-    // thông số ng dùng nhập
+    if (argc == 2 && std::string(argv[1]) == "--help") {
+      std::cout << "Run from deployment_cpp14 after prepare.\n"
+                   "hardware_runner --mode fixed|actor_adapt|critic_adapt|full_adapt\n"
+                   "Defaults: hardware_trial_inputs/{initial.model,hardware.settings,reference.csv},\n"
+                   "/dev/ttyACM0, duration 60s, seed 0, new hardware_runs directory.\n"
+                   "Options: --model --settings --reference --output --device --input\n"
+                   "         --duration --seed --startup-discard-ms --start-timeout\n"
+                   "Drive duration starts at first RUN, start timeout defaults to 60s.\n"
+                   "Shadow by default. Drive requires --drive and explicit\n"
+                   "--x0 X --y0 Y --yaw0-deg DEG; shorthand drive waits for r, q stops.\n"
+                   "Use --keyboard for explicit drive. No replay drive.\n";
+      return 0;
+    }
     auto o = options(argc, argv);
     std::map<std::string, Mode> modes{{"fixed", Mode::Fixed},
                                       {"actor_adapt", Mode::ActorAdapt},
@@ -245,8 +281,10 @@ int main(int argc, char **argv) {
     odom_cfg.yaw0 = o.yaw ? o.yaw0 : path.rows().front().state[2];
     Odometry odom(odom_cfg);
     
+    if (o.output.empty()) o.output = default_output(o);
     ensure(::mkdir(o.output.c_str(), 0755) == 0,
            "Output directory exists or cannot be created");
+    std::cerr << "Output: " << o.output << '\n';
     copy_file(o.model, o.output + "/initial.model");
     copy_file(o.settings, o.output + "/settings.txt");
     copy_file(o.reference, o.output + "/reference.csv");
@@ -257,7 +295,7 @@ int main(int argc, char **argv) {
     for (auto name : {"error", "next_error"})
       for (int j = 0; j < 6; j++)
         transitions << ',' << name << j;
-    transitions << '\n';
+    transitions << ",feedback_ms,observe_total_ms,actor_update_ms,critic_evaluate_ms,critic_update_ms,run_ack_wait_ms\n";
     std::ofstream raw(o.output + "/rx.log", std::ios::binary),
         tx(o.output + "/tx.log", std::ios::binary),
         events(o.output + "/events.csv"), log(o.output + "/control.csv"),
@@ -285,7 +323,7 @@ int main(int argc, char **argv) {
            j++)
         log << ',' << k << j;
     }
-    log << '\n';
+    log << ",slot_host_s,period_ms,reference_ms,feature_ms,actor_proposal_ms,warm_start_ms,command_mapping_ms,proposal_total_ms,feedback_ms,control_compute_ms,selected_packet_seq,latest_packet_seq,sample_receipt_age_ms,feedback_interval_ms,drive_phase_trim_ms\n";
     states << std::setprecision(17)
            << "host_s,packet_seq,tx_ms,imu_ms,accepted,status,X,Y,yaw,vx,r,"
               "system_status,system_error\n";
@@ -330,10 +368,59 @@ int main(int argc, char **argv) {
     bool have = false, have_step = false;
     Telemetry latest{};
     Pose pose;
+    struct Sample {
+      Telemetry telemetry;
+      Pose pose;
+      Clock::time_point received;
+    };
+    std::deque<Sample> drive_samples;
     HardwareStep current;
-    auto last_host = Clock::now(), sent_at = Clock::now(),
-         last_step_at = Clock::now();
+    auto last_host = Clock::now(), sent_at = Clock::now();
+    const auto startup_begin = Clock::now();
+    auto active_begin = Clock::time_point{};
+    const auto active_started = [&]() {
+      return active_begin != Clock::time_point{};
+    };
+    const auto active_elapsed = [&]() {
+      return active_started() ? seconds(active_begin) : 0.0;
+    };
+    const auto time_remaining = [&]() {
+      if (!o.drive) return seconds(origin) < o.duration;
+      return active_started() ? active_elapsed() < o.duration
+                              : seconds(startup_begin) < o.start_timeout;
+    };
+    // Shadow remains phase-locked to a fixed host clock. Drive trims the
+    // host phase toward eligible sensor arrivals to avoid accumulating drift.
+    const bool live_shadow = !o.drive && !o.device.empty();
+    const auto shadow_period = std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(session.period()));
+    auto shadow_next = Clock::time_point{};
+    std::size_t shadow_missed_slots = 0;
+    double shadow_lateness_max_ms = 0;
+    auto drive_next = Clock::time_point{};
+    // Conservative experimental bounds, not a hardware timing guarantee.
+    const auto drive_grace = std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(std::min(.010, session.period() / 8)));
+    const double feedback_tolerance = std::min(.015, session.period() * .2);
+    // Age measured since host receipt, not absolute sensor capture latency.
+    const double sample_age_limit = std::min(timeout, session.period() * .5625);
+    const double phase_trim_limit = std::min(.005, session.period() / 16);
+    const double sample_age_target = std::min(.010, session.period() / 8);
+    std::size_t buffered_selections = 0, phase_trims = 0;
+    double phase_trim_sum_ms = 0, phase_trim_max_abs_ms = 0;
+    std::vector<double> sample_age_times, imu_interval_times;
+    std::size_t drive_deadline_misses = 0, feedback_count = 0;
+    double drive_lateness_max_ms = 0, feedback_sum_ms = 0,
+           feedback_max_ms = 0, drive_compute_max_ms = 0;
     std::vector<double> solve_times;
+    std::vector<double> period_times, compute_times, actor_times, reference_times,
+        feature_times, mapping_times, proposal_times, warm_start_times, ack_wait_times,
+        actor_update_times, critic_evaluate_times, critic_update_times, observe_times;
+    auto previous_slot = Clock::time_point{};
+    double run_ack_wait_ms = 0;
+    auto elapsed_ms = [](Clock::time_point t) {
+      return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
+    };
     std::string reason = "completed", buffer;
     bool line_overflow = false;
     int exit_code = 0;
@@ -367,6 +454,10 @@ int main(int argc, char **argv) {
           return;
         if (phase != SyncStop && phase != ArmAck && phase != RunAck)
           return;
+        if (seconds(sent_at) > ack_timeout) {
+          stop("ack_timeout");
+          return;
+        }
         if (ack.reason != 0) {
           stop("command_rejected");
           return;
@@ -389,6 +480,8 @@ int main(int argc, char **argv) {
             stop("run_not_confirmed");
             return;
           }
+          run_ack_wait_ms = elapsed_ms(sent_at);
+          ack_wait_times.push_back(run_ack_wait_ms);
           session.accept();
           ack_ms = ack.ms;
           phase = Feedback;
@@ -431,6 +524,10 @@ int main(int argc, char **argv) {
       have = true;
       valid++;
       last_host = Clock::now();
+      if (o.drive) {
+        drive_samples.push_back({p, s, last_host});
+        while (drive_samples.size() > 8) drive_samples.pop_front();
+      }
     };
     auto check_keyboard = [&]() {
       if (keyboard.stop_requested(start_requested)) {
@@ -454,6 +551,12 @@ int main(int argc, char **argv) {
       }
       if (!have)
         return;
+      // Check even while waiting for RUN ACK, not just when feedback arrives.
+      if (o.drive && have_step && Clock::now() > drive_next + drive_grace) {
+        ++drive_deadline_misses;
+        stop("drive_slot_deadline");
+        return;
+      }
       if (phase == WaitHealthy) {
         if (!start_requested)
           return;
@@ -469,35 +572,110 @@ int main(int argc, char **argv) {
         return;
       if (have_step && latest.imu_ms == last_imu)
         return;
-      if (have_step) {
+      if (live_shadow && have_step) {
+        // Never require MCU timestamps to differ by exactly Ts: 79 ms of
+        // sensor progress must not force a further 40 ms wait on the host.
+        if (Clock::now() < shadow_next)
+          return;
+      }
+      // Keep latest for liveness, health and diagnostics. Use the selected
+      // telemetry AND its matching odometry snapshot for learning/control.
+      Sample selected{latest, pose, last_host};
+      double imu_interval_ms = 0;
+      if (have_step && o.drive) {
+        if (Clock::now() < drive_next)
+          return;
+        ensure(phase == Feedback, "Drive requires acknowledged previous command");
+        bool found = false;
+        bool interval_candidate = false;
+        for (auto it = drive_samples.rbegin(); it != drive_samples.rend(); ++it) {
+          const auto delta_ms = static_cast<std::uint32_t>(it->telemetry.imu_ms - last_imu);
+          const double delta = delta_ms * .001;
+          if (delta + 1e-6 < session.period() - feedback_tolerance ||
+              delta > session.period() + feedback_tolerance + 1e-6)
+            continue;
+          const auto after = static_cast<std::uint32_t>(it->telemetry.read_start_ms - ack_ms);
+          if (after == 0 || after >= 0x80000000U) continue;
+          interval_candidate = true;
+          if (seconds(it->received) > sample_age_limit) continue;
+          selected = *it;
+          imu_interval_ms = delta_ms;
+          found = true;
+          break;
+        }
+        if (!found) {
+          if (interval_candidate) {
+            stop("drive_feedback_stale");
+            return;
+          }
+          const double latest_delta =
+              static_cast<std::uint32_t>(latest.imu_ms - last_imu) * .001;
+          if (latest_delta > session.period() + feedback_tolerance + 1e-6)
+            stop("drive_feedback_interval");
+          return;
+        }
+      }
+      if (have_step && !live_shadow && !o.drive) {
         const auto delta =
             static_cast<std::uint32_t>(latest.imu_ms - last_imu) * .001;
         if (delta + 1e-6 < session.period())
           return;
-        if (o.drive && (delta > session.period() + .035 ||
-                        seconds(last_step_at) > session.period() + .05)) {
-          stop("control_step_gap");
-          return;
-        }
       }
+      const auto slot_begin = Clock::now();
+      const auto slot_due = o.drive && have_step ? drive_next : slot_begin;
+      if (o.drive && have_step && slot_begin > slot_due + drive_grace) {
+        ++drive_deadline_misses;
+        stop("drive_slot_deadline");
+        return;
+      }
+      const double sample_age_ms =
+          std::chrono::duration<double, std::milli>(slot_begin - selected.received).count();
+      if (o.drive && sample_age_ms > sample_age_limit * 1000) {
+        stop("drive_feedback_stale");
+        return;
+      }
+      const auto &sample = selected.telemetry;
+      const auto &control_pose = selected.pose;
+      if (o.drive && sample.sequence != latest.sequence) {
+        ++buffered_selections;
+        event("buffered_feedback", sample.sequence,
+              "latest_" + std::to_string(latest.sequence));
+      }
+      double feedback_this_ms = 0;
       if (phase == Feedback) {
-        auto after = static_cast<std::uint32_t>(latest.read_start_ms - ack_ms);
+        auto after = static_cast<std::uint32_t>(sample.read_start_ms - ack_ms);
         if (after == 0 || after >= 0x80000000U)
           return;
-        bool truncating = seconds(origin) + session.period() >= o.duration;
-        auto update = session.feedback(pose, false, truncating);
+        // Complete the last acknowledged transition without sending a RUN
+        // that would extend beyond the requested active duration.
+        bool truncating = active_elapsed() + session.period() >= o.duration;
+        const auto feedback_begin = Clock::now();
+        auto update = session.feedback(control_pose, false, truncating);
+        const double feedback_ms =
+            std::chrono::duration<double, std::milli>(Clock::now() - feedback_begin).count();
+        feedback_this_ms = feedback_ms;
+        observe_times.push_back(update.observe_total_ms);
+        critic_evaluate_times.push_back(update.critic_evaluate_ms);
+        if (update.batch_size) actor_update_times.push_back(update.actor_update_ms);
+        if (o.mode == "critic_adapt" || o.mode == "full_adapt")
+          critic_update_times.push_back(update.critic_update_ms);
+        ++feedback_count;
+        feedback_sum_ms += feedback_ms;
+        feedback_max_ms = std::max(feedback_max_ms, feedback_ms);
         transitions << seconds(origin) << ',' << expected << ',' << last_imu
-                    << ',' << latest.imu_ms << ',' << ack_ms << ','
+                    << ',' << sample.imu_ms << ',' << ack_ms << ','
                     << session.reward() << ',' << update.td << ','
                     << update.actor_step_norm << ',' << update.critic_step_norm
                     << ',' << update.batch_size;
         for (const auto &v : {current.error, session.next_error()})
           for (double x : v)
             transitions << ',' << x;
-        transitions << '\n';
+        transitions << ',' << feedback_ms << ',' << update.observe_total_ms
+                    << ',' << update.actor_update_ms << ',' << update.critic_evaluate_ms
+                    << ',' << update.critic_update_ms << ',' << run_ack_wait_ms << '\n';
         transitions.flush();
         ensure(bool(transitions), "Transition log failed");
-        event("learning", latest.sequence,
+        event("learning", sample.sequence,
               "td_" + std::to_string(update.td) + "_actor_step_" +
                   std::to_string(update.actor_step_norm) + "_critic_step_" +
                   std::to_string(update.critic_step_norm));
@@ -509,15 +687,74 @@ int main(int argc, char **argv) {
         }
       }
       auto start = Clock::now();
-      current = session.propose(pose);
+      double phase_trim_ms = 0;
+      if (o.drive) {
+        drive_lateness_max_ms = std::max(
+            drive_lateness_max_ms,
+            std::chrono::duration<double, std::milli>(slot_begin - slot_due).count());
+        // Follow sensor phase gradually; never jump a full telemetry frame.
+        // Keep nominal Ts in NMPC and learning. Log the actual host period.
+        const double phase_error = std::chrono::duration<double>(
+            selected.received - slot_due).count() + sample_age_target;
+        const double trim = std::max(-phase_trim_limit,
+                                     std::min(phase_trim_limit, phase_error));
+        const auto trimmed = slot_due + shadow_period +
+            std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(trim));
+        // Do not squeeze two executions together even if the prior slot was late.
+        const auto earliest = slot_begin + shadow_period - drive_grace;
+        drive_next = std::max(trimmed, earliest);
+        phase_trim_ms = std::chrono::duration<double, std::milli>(
+            drive_next - (slot_due + shadow_period)).count();
+        if (std::abs(phase_trim_ms) > .001) ++phase_trims;
+        phase_trim_sum_ms += phase_trim_ms;
+        phase_trim_max_abs_ms = std::max(phase_trim_max_abs_ms, std::abs(phase_trim_ms));
+        sample_age_times.push_back(sample_age_ms);
+        if (have_step) imu_interval_times.push_back(imu_interval_ms);
+        // Future selections must never reuse a state at/before this sample.
+        while (!drive_samples.empty() &&
+               drive_samples.front().telemetry.sequence != sample.sequence)
+          drive_samples.pop_front();
+        if (!drive_samples.empty()) drive_samples.pop_front();
+      }
+      if (live_shadow) {
+        if (!have_step) {
+          shadow_next = start + shadow_period;
+        } else {
+          const double late_ms =
+              std::chrono::duration<double, std::milli>(start - shadow_next).count();
+          shadow_lateness_max_ms = std::max(shadow_lateness_max_ms, late_ms);
+          shadow_next += shadow_period;
+          // Skip overdue slots (and slots too close to a late execution).
+          // Never execute multiple steps in a burst to catch up.
+          while (shadow_next <= start + shadow_period / 2) {
+            shadow_next += shadow_period;
+            ++shadow_missed_slots;
+          }
+        }
+      }
+      current = session.propose(control_pose);
+      const double proposal_ms = elapsed_ms(start);
+      const double compute_ms = elapsed_ms(slot_begin);
+      const double slot_host_s = std::chrono::duration<double>(slot_begin - origin).count();
+      const bool has_period = previous_slot != Clock::time_point{};
+      const double period_ms = has_period
+          ? std::chrono::duration<double, std::milli>(slot_begin - previous_slot).count() : 0;
+      previous_slot = slot_begin;
+      if (has_period && !o.device.empty()) period_times.push_back(period_ms);
+      compute_times.push_back(compute_ms);
+      actor_times.push_back(current.actor_proposal_ms);
+      reference_times.push_back(current.reference_ms);
+      feature_times.push_back(current.feature_ms);
+      mapping_times.push_back(current.command_mapping_ms);
+      proposal_times.push_back(proposal_ms);
+      warm_start_times.push_back(current.warm_start_ms);
       solve_times.push_back(current.solve_ms);
       step++;
-      last_imu = latest.imu_ms;
+      last_imu = sample.imu_ms;
       have_step = true;
-      last_step_at = start;
       log << seconds(origin) << ',' << step << ',' << o.mode << ','
-          << latest.imu_ms << ',' << pose.x << ',' << pose.y << ',' << pose.yaw
-          << ',' << pose.vx << ",0," << pose.r << ',' << current.progress << ','
+          << sample.imu_ms << ',' << control_pose.x << ',' << control_pose.y << ',' << control_pose.yaw
+          << ',' << control_pose.vx << ",0," << control_pose.r << ',' << current.progress << ','
           << current.cte << ',' << current.solve_ms << ',' << current.success
           << ',' << current.command.clipped << ',' << current.command.speed
           << ',' << current.command.servo;
@@ -532,6 +769,18 @@ int main(int argc, char **argv) {
             current.sigma, current.latent, current.reference})
         for (double x : v)
           log << ',' << x;
+      log << ',' << slot_host_s << ',';
+      if (has_period && !o.device.empty()) log << period_ms;
+      log << ',' << current.reference_ms << ',' << current.feature_ms
+          << ',' << current.actor_proposal_ms << ',' << current.warm_start_ms
+          << ',' << current.command_mapping_ms << ',' << proposal_ms
+          << ',' << feedback_this_ms << ',' << compute_ms
+          << ',' << sample.sequence << ',' << latest.sequence << ',';
+      if (!o.device.empty()) log << sample_age_ms;
+      log << ',';
+      if (o.drive && has_period) log << imu_interval_ms;
+      log << ',';
+      if (o.drive) log << phase_trim_ms;
       log << '\n';
       log.flush();
       ensure(bool(log), "Control log failed");
@@ -554,13 +803,39 @@ int main(int argc, char **argv) {
           stop("command_clipped");
           return;
         }
-        if (seconds(start) >= session.period()) {
+        // Include feedback, learning, proposal and logging in the budget.
+        // Reserve the existing serial write bound before starting RUN.
+        drive_compute_max_ms = std::max(
+            drive_compute_max_ms,
+            std::chrono::duration<double, std::milli>(Clock::now() - slot_begin).count());
+        if (Clock::now() + std::chrono::milliseconds(20) >= drive_next) {
+          ++drive_deadline_misses;
           stop("loop_deadline");
           return;
         }
         if (check_keyboard())
           return;
+        if (!time_remaining()) {
+          if (active_started()) {
+            session.cancel();
+            reason = "duration_completed";
+          } else {
+            stop("start_timeout");
+          }
+          return;
+        }
+        // Start the active clock immediately before the first RUN write.
+        // Startup discard, STOP/ARM synchronization and operator wait are excluded.
+        if (!active_started()) {
+          active_begin = Clock::now();
+          event("active_start", expected + 1U, "first_run");
+        }
         transmit("RUN", current.command.speed, current.command.servo);
+        if (Clock::now() >= drive_next) {
+          ++drive_deadline_misses;
+          stop("run_write_deadline");
+          return;
+        }
         phase = RunAck;
       } else {
         session.cancel();
@@ -568,8 +843,7 @@ int main(int argc, char **argv) {
       }
     };
     try {
-      while (!interrupted && reason == "completed" &&
-             seconds(origin) < o.duration) {
+      while (!interrupted && reason == "completed" && time_remaining()) {
         if (port.fd >= 0) {
           pollfd p{port.fd, POLLIN, 0};
           int ready = ::poll(&p, 1, 2);
@@ -628,17 +902,84 @@ int main(int argc, char **argv) {
         reason = "no_healthy_telemetry";
         exit_code = 2;
       }
+      if (o.drive && reason == "completed") {
+        if (active_started())
+          reason = "duration_completed";
+        else {
+          reason = "start_timeout";
+          exit_code = 2;
+        }
+      }
     } catch (const std::exception &e) {
       reason = "runtime_error";
       exit_code = 2;
       event("exception", latest.sequence, e.what());
     }
+    // Do not run the controller or learn during shutdown. Keep the original
+    // termination reason; final STOP status and exit code are independent.
+    const double active_duration_s = active_elapsed();
     session.cancel();
+    std::string final_stop_status = "not_applicable";
+    double final_stop_ack_wait_ms = 0;
+    std::uint32_t final_stop_seq = 0;
     if (o.drive) {
+      final_stop_status = "write_failed";
       try {
         transmit("STOP", 0, 75);
+        final_stop_seq = expected;
+        final_stop_status = "ack_timeout";
+        // Continue the existing stream framing, but parse only ACK.
+        // Never re-enter consume(), tick(), or send ARM/RUN in shutdown.
+        while (!port.stop_confirmed && seconds(sent_at) < ack_timeout) {
+          pollfd p{port.fd, POLLIN, 0};
+          const int ready = ::poll(&p, 1, 2);
+          if (ready < 0 && errno == EINTR) continue;
+          ensure(ready >= 0 && !(p.revents & (POLLERR | POLLHUP | POLLNVAL)),
+                 "Serial disconnected during STOP confirmation");
+          if (!(p.revents & POLLIN)) continue;
+          char bytes[4096];
+          const auto count = ::read(port.fd, bytes, sizeof(bytes));
+          if (count < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+          ensure(count > 0, "STOP ACK read failed");
+          raw.write(bytes, count);
+          raw.flush();
+          ensure(bool(raw), "STOP RX log failed");
+          for (ssize_t i = 0; i < count; ++i) {
+            const char c = bytes[i];
+            if (c == '\n') {
+              Ack ack{};
+              if (!line_overflow && parse_ack(buffer, ack) &&
+                  ack.seq == final_stop_seq && seconds(sent_at) <= ack_timeout) {
+                final_stop_ack_wait_ms = elapsed_ms(sent_at);
+                event("ack", ack.seq, std::to_string(ack.reason) + "_armed_" +
+                                         std::to_string(ack.armed));
+                if (ack.reason == 0 && !ack.armed) {
+                  port.stop_confirmed = true;
+                  final_stop_status = "confirmed";
+                } else if (!port.stop_confirmed) {
+                  final_stop_status = "rejected_or_armed";
+                }
+              }
+              buffer.clear();
+              line_overflow = false;
+            } else if (c != '\r' && !line_overflow) {
+              if (buffer.size() < 512) buffer += c;
+              else {
+                buffer.clear();
+                line_overflow = true;
+              }
+            }
+          }
+        }
       } catch (const std::exception &e) {
-        event("stop_write_failed", 0, e.what());
+        if (!port.stop_confirmed && final_stop_status != "write_failed")
+          final_stop_status = "read_failed";
+        event("stop_confirmation_exception", final_stop_seq, e.what());
+      }
+      event("final_stop", final_stop_seq, final_stop_status);
+      if (!port.stop_confirmed) {
+        // Destructor makes one best-effort STOP retry. MCU watchdog and
+        // independent power cutoff remain necessary; never report success.
         exit_code = 2;
       }
     }
@@ -650,7 +991,40 @@ int main(int argc, char **argv) {
             << "\nrejected_samples=" << rejected << "\ncontrol_steps=" << step
             << "\nactor_updates=" << session.actor_updates()
             << "\ncritic_updates=" << session.critic_updates()
-            << "\nvy_assumed_zero=1\nkalman_used=0\n";
+            << "\nvy_assumed_zero=1\nkalman_used=0\n"
+            << "scheduler=" << (o.drive ? "host_periodic_drive" :
+                                 live_shadow ? "host_periodic_shadow" : "imu_sample_gated")
+            << '\n';
+    if (o.drive) {
+      summary << "requested_active_duration_s=" << o.duration
+              << "\nstart_timeout_s=" << o.start_timeout
+              << "\nactive_started=" << active_started()
+              << "\nactive_start_host_s="
+              << (active_started() ? std::chrono::duration<double>(active_begin - origin).count() : 0)
+              << "\nactive_duration_s=" << active_duration_s
+              << "\nfinal_stop_seq=" << final_stop_seq
+              << "\nfinal_stop_status=" << final_stop_status
+              << "\nfinal_stop_confirmed=" << port.stop_confirmed
+              << "\nfinal_stop_ack_wait_ms=" << final_stop_ack_wait_ms
+              << "\nexit_code=" << exit_code
+              << "\ndrive_feedback_policy=buffered_phase_trim\n"
+              << "drive_buffered_selections=" << buffered_selections
+              << "\ndrive_phase_trims=" << phase_trims
+              << "\ndrive_phase_trim_sum_ms=" << phase_trim_sum_ms
+              << "\ndrive_phase_trim_max_abs_ms=" << phase_trim_max_abs_ms
+              << "\ndrive_sample_receipt_age_limit_ms=" << sample_age_limit * 1000
+              << "\ndrive_deadline_misses=" << drive_deadline_misses
+              << "\ndrive_lateness_max_ms=" << drive_lateness_max_ms
+              << "\ndrive_compute_max_ms=" << drive_compute_max_ms
+              << "\nfeedback_count=" << feedback_count
+              << "\nfeedback_mean_ms="
+              << (feedback_count ? feedback_sum_ms / feedback_count : 0)
+              << "\nfeedback_max_ms=" << feedback_max_ms << '\n';
+    }
+    if (live_shadow) {
+      summary << "shadow_missed_slots=" << shadow_missed_slots
+              << "\nshadow_lateness_max_ms=" << shadow_lateness_max_ms << '\n';
+    }
     if (!solve_times.empty()) {
       std::sort(solve_times.begin(), solve_times.end());
       double sum = 0;
@@ -662,11 +1036,38 @@ int main(int argc, char **argv) {
                                                       (solve_times.size() - 1))]
               << "\nsolve_max_ms=" << solve_times.back() << '\n';
     }
+    auto profile = [&](const std::string &name, std::vector<double> &v) {
+      if (v.empty()) return;
+      double sum = 0;
+      for (double x : v) sum += x;
+      std::sort(v.begin(), v.end());
+      summary << name << "_count=" << v.size() << '\n'
+              << name << "_mean_ms=" << sum / v.size() << '\n'
+              << name << "_p95_ms=" << v[static_cast<std::size_t>(.95 * (v.size()-1))] << '\n'
+              << name << "_max_ms=" << v.back() << '\n';
+    };
+    profile("period", period_times);
+    profile("drive_sample_receipt_age", sample_age_times);
+    profile("drive_feedback_interval", imu_interval_times);
+    profile("control_compute", compute_times);
+    profile("reference", reference_times);
+    profile("feature", feature_times);
+    profile("actor_proposal", actor_times);
+    profile("warm_start", warm_start_times);
+    profile("command_mapping", mapping_times);
+    profile("proposal_total", proposal_times);
+    profile("run_ack_wait", ack_wait_times);
+    profile("observe_total", observe_times);
+    profile("actor_update", actor_update_times);
+    profile("critic_evaluate", critic_evaluate_times);
+    profile("critic_update", critic_update_times);
     summary.flush();
     ensure(bool(summary) && bool(raw) && bool(states),
            "Final log write failed");
     std::cerr << "Hardware runner: " << reason << " steps=" << step
-              << " drive=" << o.drive << '\n';
+              << " drive=" << o.drive;
+    if (o.drive) std::cerr << " final_stop=" << final_stop_status;
+    std::cerr << '\n';
     return exit_code;
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';
