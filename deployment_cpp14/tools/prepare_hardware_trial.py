@@ -41,6 +41,13 @@ def main():
  if a.output.exists():p.error('Use new output directory')
  import numpy as np
  sys.path.insert(0,str(Path(__file__).parent));from export_online_model import export
+ if not a.checkpoint.is_file():
+  p.error(f'Missing checkpoint: {a.checkpoint}. Supply the original frozen checkpoint, not checkpoint_after.npz.')
+ if a.config:
+  source_config=json.loads(a.config.read_text())
+  expected=source_config.get('checkpoint_sha256')
+  if expected and hashlib.sha256(a.checkpoint.read_bytes()).hexdigest()!=expected:
+   p.error('Checkpoint SHA256 does not match evaluation_config.json; no silent substitution')
  with np.load(a.checkpoint,allow_pickle=False) as z:learning=json.loads(str(z['metadata'].item()))
  if a.config:
   extra=json.loads(a.config.read_text());learning.update(extra.get('checkpoint_config',extra))

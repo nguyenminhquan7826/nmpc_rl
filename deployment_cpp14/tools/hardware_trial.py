@@ -11,8 +11,8 @@ DEPLOY = Path(__file__).resolve().parents[1]
 ROOT = DEPLOY.parent
 MODES = ("fixed", "actor_adapt", "critic_adapt", "full_adapt")
 INPUTS = DEPLOY / "hardware_trial_inputs"
-CHECKPOINT = DEPLOY / "results_v11_best/checkpoint_best_frozen.npz"
-CONFIG = ROOT / "nmpc_casadi/evaluation_four_modes_5/evaluation_config.json"
+CHECKPOINT = DEPLOY / "results_v20/eval_giun/checkpoint_best_frozen.npz"
+CONFIG = DEPLOY / "examples/research_v20/B_hairpin_slalom/evaluation_config.json"
 REFERENCE = DEPLOY / "examples/reference_straight_2m.csv"
 HARDWARE = DEPLOY / "examples/hardware_nominal.json"
 

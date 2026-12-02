@@ -20,8 +20,8 @@ source .venv/bin/activate
 python tools/hardware_trial.py prepare
 ```
 
-Mặc định dùng checkpoint `results_v11_best/checkpoint_best_frozen.npz`,
-config `../nmpc_casadi/evaluation_four_modes_5/evaluation_config.json`,
+Mặc định dùng checkpoint `results_v20/eval_giun/checkpoint_best_frozen.npz`,
+config `examples/research_v20/B_hairpin_slalom/evaluation_config.json`,
 `examples/hardware_nominal.json`, khởi tạo `initial_heads`, actor horizon 20
 và reference thẳng 2 m, 0.1 m/s. Quỹ đạo là mẫu kiểm tra ban đầu, không phải
 quỹ đạo đánh giá đầy đủ. Đặt xe phù hợp mốc X=0, Y=0 và hướng +X khi dùng mẫu.
@@ -39,14 +39,25 @@ vận tốc và độ cong; không sửa quỹ đạo không hợp lệ.
 
 ## Đối chứng thuật toán nghiên cứu (offline only)
 
-Nguồn chuẩn: ketqua-cad-curriculum tại b03e8027482b9460c756c674149959d56dd839fd.
+Nguồn chuẩn: ketqua-cad-curriculum tại b03e8027482b9460c756c674149959d56dd839fd,
+eval_heldout_v20, không phải evaluation_four_modes_5 (v11). Gamma=0.94.
+Bốn reference và evaluation_config gốc được sao chép byte-for-byte vào
+examples/research_v20/. Checkpoint frozen v20 gốc không có trong cây Git nguồn;
+cần bổ sung file results_v20/eval_giun/checkpoint_best_frozen.npz có SHA256
+c2a6095ad34e77bbefada3c44758eda4638f34054e88e9b7cfcc617bdf1e6fa9
+vào deployment_cpp14. Prepare và offline kiểm tra hash, không tự thay v11
+hay checkpoint_after từ held-out. V11 chỉ dùng đối chứng nếu chỉ định rõ
+--checkpoint results_v11_best/checkpoint_best_frozen.npz
+--config ../nmpc_casadi/evaluation_four_modes_5/evaluation_config.json.
+Profile research mặc định tái lập B nguyên bản (5800 steps, seed 0, ey=.05).
+Các reference nghiên cứu chỉ offline, không gửi đến hardware runner.
 N NMPC = 10, Ts nghiên cứu = 71 ms; actor advantage horizon = 20 (không phải N).
 Hardware giữ Ts=80 ms cho bộ lập lịch đã kiểm thử, giới hạn lái 22.835397 độ,
 vx tối đa 0.15 m/s, cho phép đứng yên. Không nới các giới hạn này để tái lập
 mô phỏng cũ. Dữ liệu prepare cũ N=20 không tự cập nhật; dùng thư mục input mới.
 
 ```sh
-python tools/research_route_trial.py --profile research --output offline_validation/research_original
+python tools/research_route_trial.py --profile research --output offline_validation/research_original_B_v20
 python tools/research_route_trial.py --profile research \
   --reference examples/compact_refs_5x4/xref_B_hairpin_slalom_5x4.csv \
   --output offline_validation/research_B
@@ -91,7 +102,7 @@ python tools/hardware_trial.py run fixed --drive --pose 0 0 0
 ```
 
 Launcher luôn thêm --keyboard khi --drive: nhấn r để bắt đầu, q để STOP và
-thoát. Duration tính cả thời gian chờ. Đặt lại xe tại mốc xuất phát sau mỗi
+thoát. Duration của Drive tính thời gian active sau ARM và lệnh bắt đầu. Đặt lại xe tại mốc xuất phát sau mỗi
 lượt, kiểm tra đã đứng yên, sau đó chủ động chạy một trong ba mode khác:
 
 ```sh

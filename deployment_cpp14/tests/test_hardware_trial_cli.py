@@ -15,6 +15,8 @@ class Tests(unittest.TestCase):
         p = module.parser()
         a = p.parse_args(["prepare"])
         self.assertEqual(a.start, "initial_heads")
+        self.assertEqual(a.checkpoint.parts[-3:], ("results_v20", "eval_giun", "checkpoint_best_frozen.npz"))
+        self.assertEqual(a.config.parts[-3:], ("research_v20", "B_hairpin_slalom", "evaluation_config.json"))
         self.assertEqual(a.horizon, 20)
         self.assertEqual(a.hardware.name, "hardware_nominal.json")
         self.assertEqual(a.reference.name, "reference_straight_2m.csv")

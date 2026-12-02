@@ -13,7 +13,10 @@ spec.loader.exec_module(trial)
 
 class Tests(unittest.TestCase):
     def test_research_reward_and_hardware_constraints(self):
-        c = json.loads(trial.CONFIG.read_text())["checkpoint_config"]
+        manifest = json.loads(trial.CONFIG.read_text())
+        c = manifest["checkpoint_config"]
+        self.assertEqual(c["gamma"], .94)
+        self.assertEqual(trial.digest(trial.REFERENCE), manifest["reference_sha256"])
         h = dict(N=[10], Ts=[.08], max_speed=[.15],
                  state_lower=[0, -float("inf"), -float("inf"), -4, -float("inf"), -float("inf")],
                  input_upper=[2, .39855], task_q=c["Qe_fixed"], task_r=c["Re_fixed"])

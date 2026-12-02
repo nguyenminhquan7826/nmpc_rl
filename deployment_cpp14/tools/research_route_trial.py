@@ -15,9 +15,9 @@ import sys
 
 DEPLOY = Path(__file__).resolve().parents[1]
 ROOT = DEPLOY.parent
-CONFIG = ROOT / "nmpc_casadi/evaluation_four_modes_5/evaluation_config.json"
-CHECKPOINT = DEPLOY / "results_v11_best/checkpoint_best_frozen.npz"
-REFERENCE = ROOT / "nmpc_casadi/test_reference/test_xref.csv"
+CONFIG = DEPLOY / "examples/research_v20/B_hairpin_slalom/evaluation_config.json"
+CHECKPOINT = DEPLOY / "results_v20/eval_giun/checkpoint_best_frozen.npz"
+REFERENCE = DEPLOY / "examples/research_v20/B_hairpin_slalom/reference.csv"
 MODES = ("fixed", "actor_adapt", "critic_adapt", "full_adapt")
 RESEARCH_COMMIT = "b03e8027482b9460c756c674149959d56dd839fd"
 
@@ -67,6 +67,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--profile", choices=("research", "hardware"), required=True)
     p.add_argument("--reference", type=Path)
+    p.add_argument("--config", type=Path, default=CONFIG)
+    p.add_argument("--checkpoint", type=Path, default=CHECKPOINT)
     p.add_argument("--inputs", type=Path)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--binary", type=Path, default=DEPLOY / "build/route_controller")
@@ -76,24 +78,29 @@ def main():
     a = p.parse_args()
     if a.output.exists() or not a.binary.is_file():
         p.error("Use a new output directory and build route_controller first")
+    config = json.loads(a.config.read_text())
     steps = a.max_steps if a.max_steps is not None else (
-        2500 if a.profile == "research" and a.reference is None else 6000)
+        int(config["settings"]["max_steps"]) if a.profile == "research" and a.reference is None else 6000)
     if not 1 <= steps <= 100000 or not 0 <= a.seed <= 2147483647 or not math.isfinite(a.ey):
         p.error("Invalid steps, seed or initial offset")
-    config = json.loads(CONFIG.read_text())
     learning = config["checkpoint_config"]
-    if digest(CHECKPOINT) != config["checkpoint_sha256"]:
+    if not a.checkpoint.is_file():
+        p.error("Missing original frozen checkpoint: " + str(a.checkpoint))
+    if digest(a.checkpoint) != config["checkpoint_sha256"]:
         p.error("Checkpoint SHA256 does not match original research evaluation")
     if a.profile == "research":
         if a.inputs is not None:
             p.error("--inputs is only for hardware profile")
+        if a.reference is None and a.config.resolve() != CONFIG.resolve():
+            p.error("Pass --reference explicitly with a custom evaluation config")
         reference = a.reference or REFERENCE
-        if reference.resolve() == REFERENCE.resolve() and digest(reference) != config["reference_sha256"]:
+        if (a.reference is None or reference.name == "reference.csv" or
+                reference.name == Path(config["settings"]["reference"].replace("\\\\", "/")).name) and digest(reference) != config["reference_sha256"]:
             p.error("Original reference SHA256 mismatch")
         # Original baseline N=10, Ts=.071, steering and state constraints.
         return subprocess.call([
             sys.executable, str(DEPLOY / "tools/compare_route.py"),
-            "--checkpoint", str(CHECKPOINT), "--config", str(CONFIG),
+            "--checkpoint", str(a.checkpoint), "--config", str(a.config),
             "--reference", str(reference), "--output", str(a.output),
             "--binary", str(a.binary), "--max-steps", str(steps),
             "--seed", str(a.seed), "--ey", str(a.ey), "--heading-deg", "0",
@@ -114,7 +121,7 @@ def main():
     if (manifest["checkpoint_sha256"] != config["checkpoint_sha256"]
             or exported["checkpoint_sha256"] != config["checkpoint_sha256"]
             or exported["native_model_sha256"] != digest(model)
-            or exported["config_sha256"] != digest(CONFIG)
+            or exported["config_sha256"] != digest(a.config)
             or exported["start"] != "initial_heads"
             or exported["horizon"] != 20 or exported["design"] != "full_horizon"):
         p.error("Prepared model does not match original evaluation protocol")
@@ -127,9 +134,10 @@ def main():
     write_fields(settings_path, "NMPC_ROUTE_V1", fields)
     (a.output / "manifest.json").write_text(json.dumps({
         "research_commit": RESEARCH_COMMIT, "profile": "hardware_offline",
+        "evaluation_config": str(a.config.resolve()), "gamma": learning["gamma"],
         "seed": a.seed, "ey_m": a.ey, "max_steps": steps,
         "source_inputs": str(a.inputs.resolve()),
-        "checkpoint_sha256": digest(CHECKPOINT), "config_sha256": digest(CONFIG),
+        "checkpoint_sha256": digest(a.checkpoint), "config_sha256": digest(a.config),
         "reference_sha256": digest(ref), "native_model_sha256": digest(model),
         "settings_sha256": digest(settings_path), "binary_sha256": digest(a.binary),
         "epsilon_sha256": digest(a.output / "epsilon.npy"),
