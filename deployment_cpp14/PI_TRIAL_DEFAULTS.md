@@ -268,3 +268,27 @@ No actual vehicle/AprilTag validation implied. P95 derived from raw samples
 uses NumPy linear interpolation, which differs slightly from native floor-index
 P95. Matching snapshot hashes do not verify physical starting pose or repeatability.
 Regression: python tests/test_analyze_hardware.py
+
+## Khôi phục v20 nếu mất frozen checkpoint gốc
+
+Không đổi tên checkpoint_after thành frozen gốc. Bốn checkpoint Critic Adapt
+(seed 0) được lưu nguyên blob nguồn trong examples/research_v20. Actor của
+chế độ này không được cập nhật. Tất cả 8 tensor Actor khớp byte nén giữa
+bốn source. Script xác thực Git blob, metadata, tensor equality, initial heads,
+và bỏ toàn bộ P sau thích nghi, dùng P ban đầu theo evaluation_config.
+Khôi phục chỉ áp dụng cho chế độ initial_heads, không phải trained/resume.
+
+```sh
+python tools/recover_v20_initial_heads.py
+REC=results_v20/recovered_initial_heads
+CK="$REC/checkpoint_recovered_initial_heads.npz"
+CFG="$REC/B_hairpin_slalom_evaluation_config.json"
+python tools/research_route_trial.py --profile research --checkpoint "$CK" \
+  --config "$CFG" --reference examples/research_v20/B_hairpin_slalom/reference.csv \
+  --output offline_validation/recovered_B_v20
+```
+
+Dùng --checkpoint và --config như trên khi prepare hardware. Giữ hash gốc
+trong provenance, hash mới là hash checkpoint phục hồi. Không thay đổi
+evaluation_config gốc hoặc checkpoint gốc (nếu sau này tìm lại được).
+Cần kiểm tra kết quả mô phỏng mới với kết quả lưu trước khi kết luận tương đương.
