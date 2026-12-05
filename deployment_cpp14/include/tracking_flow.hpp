@@ -1,0 +1,177 @@
+#pragma once
+#include "hardware_session.hpp"
+#include <cmath>
+namespace deployment {
+// Transport-independent coordinator. No serial access. The transport must
+// verify ARM, feed fresh selected telemetry/odometry and enforce its own
+// scheduler and independent safety guard. Never enables native DRIVE.
+class TrackingFlow {
+  HardwareSession &session_;
+  TrackingLifecycle lifecycle_;
+  double ts_, floor_, ceiling_, last_host_ = 0, sent_ = 0, acked_ = 0;
+  bool have_clock_ = false, have_pose_ = false;
+  enum class Transaction { Idle, Proposed, AwaitAck, AwaitFeedback };
+  Transaction transaction_ = Transaction::Idle;
+  Pose pose_;
+  Telemetry sample_{};
+  HardwareStep proposal_;
+  std::uint32_t expected_ = 0, ack_ms_ = 0, proposal_imu_ms_ = 0;
+  std::uint32_t proposal_enc_ms_ = 0;
+  bool sample_used_ = false, finished_ = false;
+  std::size_t transitions_ = 0;
+  static bool newer(std::uint32_t a, std::uint32_t b) {
+    const auto d = a-b;
+    return d != 0 && d < 0x80000000U;
+  }
+  bool pose_matches(const Telemetry &p, const Pose &s) const {
+    return std::isfinite(s.x) && std::isfinite(s.y) &&
+           std::isfinite(s.yaw) && std::isfinite(s.r) &&
+           std::isfinite(s.vx) && std::abs(s.vx-p.speed) <= 1e-9;
+  }
+  void clear_transaction() {
+    session_.cancel();
+    transaction_ = Transaction::Idle;
+  }
+  bool clock(double now) {
+    if (!std::isfinite(now) || (have_clock_ && now < last_host_)) {
+      fault("flow_clock_invalid");
+      return false;
+    }
+    last_host_ = now;
+    have_clock_ = true;
+    return true;
+  }
+public:
+  TrackingFlow(HardwareSession &session, double floor = .05,
+               double ceiling = .15)
+      : session_(session),
+        lifecycle_(floor, ceiling, .08, .01, session.period()),
+        ts_(session.period()), floor_(floor), ceiling_(ceiling) {}
+  TrackingPhase phase() const { return lifecycle_.phase(); }
+  const std::string &reason() const { return lifecycle_.reason(); }
+  std::size_t transitions() const { return transitions_; }
+  bool needs_stop() const { return lifecycle_.needs_stop(); }
+  bool finished() const { return finished_; }
+  double startup_request() const { return lifecycle_.request(); }
+  void fault(const std::string &why) {
+    clear_transaction();
+    lifecycle_.fault(why);
+  }
+  void tick(double now) {
+    if (!clock(now)) return;
+    lifecycle_.tick(now);
+    if (phase()==TrackingPhase::Fault) { clear_transaction(); return; }
+    if (transaction_==Transaction::AwaitAck && now-sent_>.1)
+      fault("tracking_ack_timeout");
+    else if (transaction_==Transaction::AwaitFeedback && now-acked_>.12)
+      fault("tracking_feedback_timeout");
+  }
+  bool begin_after_arm(const Telemetry &p, const Pose &s, double now) {
+    if (!clock(now)) return false;
+    if (!pose_matches(p,s)) { fault("pose_sample_mismatch"); return false; }
+    if (!lifecycle_.begin_after_arm(p,now)) return false;
+    pose_=s; sample_=p; have_pose_=true;
+    return true;
+  }
+  bool startup_sent(std::uint32_t seq,double now) {
+    tick(now);
+    if (!have_pose_ || phase()!=TrackingPhase::Start) return false;
+    return lifecycle_.startup_sent(seq,pose_.vx,now);
+  }
+  bool acknowledge(const Ack &a,double now) {
+    tick(now);
+    if (phase()==TrackingPhase::Start || phase()==TrackingPhase::Stop)
+      return lifecycle_.acknowledge(a,now);
+    if (phase()!=TrackingPhase::Tracking ||
+        transaction_!=Transaction::AwaitAck || a.seq!=expected_) return false;
+    if (!a.armed || a.reason!=0 || a.last_seq!=a.seq) {
+      fault("tracking_command_rejected"); return false;
+    }
+    try { session_.accept(); }
+    catch (...) { fault("tracking_accept_failed"); return false; }
+    ack_ms_=a.ms; acked_=now;
+    transaction_=Transaction::AwaitFeedback;
+    return true;
+  }
+  // The caller supplies an odometry snapshot for this exact TEL2 sample.
+  // A false return does not necessarily mean fault (duplicates/early samples).
+  bool feedback(const Telemetry &p,const Pose &s,double now,
+                bool truncated=false) {
+    tick(now);
+    if (phase()==TrackingPhase::Fault || phase()==TrackingPhase::Stopped)
+      return false;
+    if (!pose_matches(p,s)) { fault("pose_sample_mismatch"); return false; }
+    const auto previous_phase=phase();
+    const bool ok=lifecycle_.feedback(p,now);
+    if (phase()==TrackingPhase::Fault) { clear_transaction(); return false; }
+    if (!ok) return false;
+    pose_=s; sample_=p; have_pose_=true; sample_used_=false;
+    if (previous_phase==TrackingPhase::Start &&
+        phase()==TrackingPhase::Tracking) {
+      try { session_.initialize_tracking(s,lifecycle_.handoff()); }
+      catch (...) { fault("tracking_handoff_failed"); return false; }
+      return true;
+    }
+    if (phase()!=TrackingPhase::Tracking ||
+        transaction_!=Transaction::AwaitFeedback) return true;
+    const double interval=(p.imu_ms-proposal_imu_ms_)*.001;
+    const double tolerance=std::min(.015,ts_*.2);
+    if (interval>ts_+tolerance+1e-9) {
+      fault("tracking_feedback_interval"); return false;
+    }
+    if (interval+1e-9<ts_-tolerance ||
+        !newer(p.enc_ms,ack_ms_) || !newer(p.read_start_ms,ack_ms_) ||
+        !newer(p.enc_ms,proposal_enc_ms_)) return false;
+    try {
+      session_.feedback(s,false,truncated);
+      ++transitions_;
+      transaction_=Transaction::Idle;
+      finished_=session_.reached() || truncated;
+      return true;
+    } catch (...) { fault("tracking_feedback_failed"); return false; }
+  }
+  // Proposal is not yet transmitted. Caller must check scheduler and send
+  // the exact mapped command, then notify tracking_sent.
+  bool propose(double now) {
+    tick(now);
+    if (phase()!=TrackingPhase::Tracking || finished_ || !have_pose_ ||
+        sample_used_ || transaction_!=Transaction::Idle) return false;
+    if (pose_.vx<floor_ || pose_.vx>ceiling_) {
+      fault("tracking_pose_outside_domain"); return false;
+    }
+    try { proposal_=session_.propose(pose_); }
+    catch (...) { fault("tracking_proposal_failed"); return false; }
+    sample_used_=true;
+    if (proposal_.reached) {
+      session_.cancel(); finished_=true; return false;
+    }
+    if (!proposal_.success || proposal_.command.clipped) {
+      fault(proposal_.retry.exceeded_budget ? "tracking_solver_budget_exceeded" :
+            proposal_.success ? "tracking_command_clipped" : "tracking_solver_failed");
+      return false;
+    }
+    transaction_=Transaction::Proposed;
+    proposal_imu_ms_=sample_.imu_ms;
+    proposal_enc_ms_=sample_.enc_ms;
+    return true;
+  }
+  const HardwareStep &proposal() const { return proposal_; }
+  bool tracking_sent(std::uint32_t seq,double now) {
+    tick(now);
+    if (phase()!=TrackingPhase::Tracking ||
+        transaction_!=Transaction::Proposed) return false;
+    expected_=seq; sent_=now;
+    transaction_=Transaction::AwaitAck;
+    return true;
+  }
+  bool stop_sent(std::uint32_t seq,double now) {
+    tick(now);
+    if (!lifecycle_.stop_sent(seq,now)) return false;
+    // Operator stop may interrupt a pending command. Do not fabricate a
+    // terminal transition or flush delayed Actor samples with STOP data.
+    clear_transaction();
+    finished_=true;
+    return true;
+  }
+};
+} // namespace deployment

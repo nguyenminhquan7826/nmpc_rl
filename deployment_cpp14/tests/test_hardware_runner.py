@@ -101,6 +101,11 @@ class Tests(unittest.TestCase):
    self.assertNotEqual(r.returncode,0)
    self.assertIn('explicit x0/y0/yaw0-deg',r.stderr)
    self.assertEqual(len(list((p/'hardware_runs').iterdir())),1)
+ def test_native_tracking_flow_contract(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);setup(p)
+   r=subprocess.run([str(EXE.parent/'test_tracking_flow'),str(p/'model'),str(p/'route.csv'),str(p/'settings')],capture_output=True,text=True)
+   self.assertEqual(r.returncode,0,r.stdout+r.stderr)
  def test_native_session_contract(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);setup(p)
