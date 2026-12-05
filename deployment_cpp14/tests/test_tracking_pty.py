@@ -93,16 +93,21 @@ class TrackingPTY(unittest.TestCase):
     if proc.poll() is None:proc.kill();proc.wait()
     os.close(master);os.close(slave)
  def test_free_running_drift(self):
-  # A synthetic MCU clock reports exactly 40 ms per sample while the
-  # host receives them every 41 ms. No sample is triggered by a RUN.
+  self.free_running(False)
+ def test_neutral_preflight(self):
+  self.free_running(True)
+ def free_running(self,neutral):
+  # Independent telemetry. Neutral uses the measured faster MCU clock case.
+  period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p)
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
    steps=32
+   transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
-     '--tracking-pty-test','--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
+     *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
    seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
    start=time.monotonic();next_tel=None
@@ -110,7 +115,7 @@ class TrackingPTY(unittest.TestCase):
     while proc.poll() is None and time.monotonic()-start<10:
      now=time.monotonic()
      if next_tel is not None and now>=next_tel:
-      seq+=1;ms+=40;next_tel+=.041
+      seq+=1;ms+=40;next_tel+=period
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
@@ -128,6 +133,9 @@ class TrackingPTY(unittest.TestCase):
       elif act=='RUN':
        self.assertTrue(armed)
        last=req;speed=float(f[4]);servo=int(f[5])
+       if neutral:
+        self.assertEqual(speed,0)
+        self.assertEqual(servo,75)
       os.write(master,wire(f'ACK,1,{req},{int(armed)},0,{ms+2},{last}'))
      time.sleep(.0005)
     out,err=proc.communicate(timeout=2)
@@ -137,13 +145,15 @@ class TrackingPTY(unittest.TestCase):
     self.assertEqual(actions[-1],'STOP')
     self.assertEqual(actions.count('ARM'),1)
     self.assertEqual(int(summary['tracking_runs']),steps)
-    self.assertEqual(int(summary['tracking_transitions']),steps)
+    self.assertEqual(int(summary['tracking_transitions']),0 if neutral else steps)
+    self.assertEqual(int(summary['neutral_transitions']),steps if neutral else 0)
     self.assertEqual(int(summary['tracking_intermediate_samples']),steps)
     self.assertEqual(summary['tracking_missed_slots'],'0')
     self.assertEqual(summary['stationary_confirmed'],'1')
     self.assertEqual(summary['actor_updates'],'0')
     self.assertEqual(summary['critic_updates'],'0')
-    self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),25)
+    if neutral:self.assertLess(float(summary['tracking_phase_trim_sum_ms']),-25)
+    else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),25)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
@@ -154,6 +164,13 @@ class TrackingPTY(unittest.TestCase):
  def test_missing_ack_and_overspeed(self):
   for fault in ['missing_ack','overspeed','missed_slot']:
    with self.subTest(fault=fault):self.run_case('full_adapt',fault)
+ def test_neutral_requires_confirmation(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   r=subprocess.run([str(EXE),*args,'--device','/dev/null','--tracking-neutral-preflight'],capture_output=True,text=True)
+   self.assertNotEqual(r.returncode,0)
+   self.assertIn('requires --confirm-disconnected',r.stderr)
+   self.assertFalse((p/'out').exists())
  def test_non_pty_rejected(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p)

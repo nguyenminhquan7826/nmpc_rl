@@ -1,13 +1,14 @@
-// Included inside hardware_runner's private namespace. Test transport only.
-// No physical UART can be selected; verify the opened fd before writes.
+// Included inside hardware_runner's private namespace.
+// Positive commands remain PTY-only. Real UART is neutral preflight only.
 int run_tracking_pty(const Options &o, HardwareSession &session,
                      const ReferencePath &path, const Numbers &config) {
 #ifndef __linux__
   (void)o; (void)session; (void)path; (void)config;
   throw std::runtime_error("Tracking PTY test requires Linux");
 #else
+  const bool neutral=o.tracking_neutral_preflight;
   const std::string prefix="/dev/pts/";
-  ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
+  if (!neutral) ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
          o.device.size()>prefix.size() &&
          o.device.substr(prefix.size()).find_first_not_of("0123456789")==std::string::npos,
          "Tracking PTY test requires /dev/pts/N, never physical UART");
@@ -15,7 +16,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     return S_ISCHR(st.st_mode) && major(st.st_rdev)>=136 && major(st.st_rdev)<=143;
   };
   struct stat st{};
-  ensure(::lstat(o.device.c_str(),&st)==0 && is_pty(st),
+  if (!neutral) ensure(::lstat(o.device.c_str(),&st)==0 && is_pty(st),
          "Tracking PTY test requires a devpts slave");
   ensure(scalar(config,"max_speed")==.15 &&
          config.at("state_lower").at(0)==.05 &&
@@ -28,9 +29,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary),"Cannot create PTY logs");
   Serial port;
   port.open_device(o.device);
-  ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
+  if (!neutral) ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
          ::ttyname(port.fd) && o.device==::ttyname(port.fd),
          "Opened device is not the requested PTY slave");
+  // Real device has a second, independent restriction in Serial::send.
+  port.neutral_only=neutral;
   port.tx=&tx;
   port.drive=true;
   ::tcflush(port.fd,TCIFLUSH);
@@ -56,10 +59,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
               missed_slots=0;
   double max_slot_late_ms=0, max_proposal_ms=0, max_compute_ms=0;
   double selected_arrival=0;
+  bool neutral_wait_ack=false, neutral_acked=false, neutral_stopping=false;
+  std::uint32_t neutral_ack_ms=0;
+  unsigned neutral_stable=0, sync_attempts=1;
+  std::size_t neutral_transitions=0;
+  double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
   std::string reason="completed", buffer;
   bool overflow=false;
   auto emit=[&](const std::string &action,double speed,int servo) {
+    ensure(!neutral || (speed==0 && servo==75),
+           "Neutral preflight refuses non-neutral command");
     expected=++port.sequence;
     port.send(command_frame(expected,action,speed,servo));
     sent=now();
@@ -103,6 +113,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         wire=arm?WirePhase::PostArm:WirePhase::WaitHealthy;
         last_sample=now();
       } else if (wire==WirePhase::Active) {
+        if (neutral) {
+          if (!neutral_wait_ack) return;
+          if (now()-sent>.1 || a.reason!=0 ||
+              a.armed==neutral_stopping || (!neutral_stopping && a.last_seq!=a.seq)) {
+            fail("neutral_ack_rejected");return;
+          }
+          neutral_ack_max_ms=std::max(neutral_ack_max_ms,(now()-sent)*1000);
+          neutral_wait_ack=false;neutral_acked=true;neutral_ack_ms=a.ms;
+          if (neutral_stopping) stop_ack=true;
+          return;
+        }
         const bool accepted=flow.acknowledge(a,now());
         if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
         else if (accepted && flow.phase()==TrackingPhase::Stop) stop_ack=true;
@@ -127,6 +148,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
+    if (neutral && (std::abs(t.speed)>.01 || t.pwm!=0 ||
+        t.servo_deg!=75 || std::abs(pose.r)>.1)) {
+      fail("neutral_motion_or_output");return;
+    }
     if (wire==WirePhase::WaitHealthy && after(t)) {
       if (!aligned(pose)||pose.vx>.02||std::abs(pose.r)>.1||
           t.servo_deg!=75||t.pwm!=0) {
@@ -134,9 +159,43 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
-      if (!flow.begin_after_arm(t,pose,now())) {fail("pty_start_rejected");return;}
+      if (neutral) {
+        slots.begin(t,now());selected_arrival=now();
+      } else if (!flow.begin_after_arm(t,pose,now())) {
+        fail("pty_start_rejected");return;
+      }
       wire=WirePhase::Active;next_send=now();
     } else if (wire==WirePhase::Active) {
+      if (neutral) {
+        const double arrival=now();
+        if (neutral_stopping) {
+          if (neutral_acked && newer(t.enc_ms,neutral_ack_ms) &&
+              newer(t.read_start_ms,neutral_ack_ms)) {
+            if (++neutral_stable>=3) {
+              stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
+            }
+          }
+          return;
+        }
+        const auto selected=slots.classify(t,arrival);
+        if (selected==TrackingSlots::Sample::Invalid) {
+          ++missed_slots;fail("neutral_slot_invalid");return;
+        }
+        if (selected==TrackingSlots::Sample::Early) {
+          ++intermediate_samples;return;
+        }
+        if (!neutral_acked || !newer(t.enc_ms,neutral_ack_ms) ||
+            !newer(t.read_start_ms,neutral_ack_ms)) {
+          fail("neutral_feedback_not_post_ack");return;
+        }
+        max_slot_late_ms=std::max(max_slot_late_ms,
+            (slots.lateness(arrival)-session.period())*1000);
+        slots.advance(t,arrival);
+        selected_arrival=arrival;neutral_acked=false;
+        ++neutral_transitions;
+        events<<arrival<<",neutral_feedback_slot,"<<slots.index()<<'\n';events.flush();
+        return;
+      }
       const auto phase_before=flow.phase();
       const auto arrival=now();
       const auto before_transitions=flow.transitions();
@@ -176,7 +235,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (wire==WirePhase::FaultAck && now()-sent>.1) break;
       if (wire!=WirePhase::FaultAck) {
         if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
-        else if ((wire==WirePhase::Sync || wire==WirePhase::ArmAck) &&
+        else if (neutral && wire==WirePhase::Sync && now()-sent>.1 &&
+                 sync_attempts<3) {
+          ++sync_attempts;emit("STOP",0,75);
+        } else if ((wire==WirePhase::Sync || wire==WirePhase::ArmAck) &&
                  now()-sent>.1) fail("pty_initial_ack_timeout");
         else if (wire!=WirePhase::Sync && wire!=WirePhase::ArmAck &&
                  now()-last_sample>.12) fail("pty_telemetry_timeout");
@@ -203,6 +265,31 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
       }
       if (wire!=WirePhase::Active) continue;
+      if (neutral) {
+        if (neutral_wait_ack && now()-sent>.1) {
+          fail("neutral_ack_timeout");continue;
+        }
+        if (neutral_stopping) {
+          if (now()-neutral_stop_begin>2) fail("neutral_stop_timeout");
+          continue;
+        }
+        if (neutral_transitions>=o.tracking_pty_steps) {
+          neutral_stopping=true;neutral_stop_begin=now();
+          neutral_wait_ack=true;neutral_acked=false;
+          emit("STOP",0,75);continue;
+        }
+        if (slots.expired(now())) {
+          ++missed_slots;fail("neutral_slot_deadline");continue;
+        }
+        if (slots.admit(now())) {
+          if (!slots.mark_sent(now())) {
+            fail("neutral_send_deadline");continue;
+          }
+          neutral_wait_ack=true;neutral_acked=false;
+          emit("RUN",0,75);++tracking_runs;
+        }
+        continue;
+      }
       flow.tick(now());
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
       if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
@@ -250,9 +337,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   session.cancel();
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
-  summary<<"test_only=1\nreason="<<reason
+  summary<<"test_only=1\nneutral_preflight="<<neutral
+         <<"\nneutral_ack_max_ms="<<neutral_ack_max_ms
+         <<"\nreason="<<reason
          <<"\nstartup_runs="<<startup_runs<<"\ntracking_runs="<<tracking_runs
-         <<"\ntracking_transitions="<<flow.transitions()
+         <<"\ntracking_transitions="<<(neutral?0:flow.transitions())
+         <<"\nneutral_transitions="<<neutral_transitions
          <<"\ntracking_intermediate_samples="<<intermediate_samples
          <<"\ntracking_missed_slots="<<missed_slots
          <<"\ntracking_max_slot_late_ms="<<max_slot_late_ms
@@ -263,6 +353,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nactor_updates="<<session.actor_updates()
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
-  return reason=="completed" && stationary && stop_ack ? 0:2;
+  return reason=="completed" && stationary && stop_ack &&
+      (!neutral || (neutral_transitions==o.tracking_pty_steps &&
+                    session.actor_updates()==0 && session.critic_updates()==0)) ? 0:2;
 #endif
 }

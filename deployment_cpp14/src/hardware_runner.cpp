@@ -31,7 +31,7 @@ double seconds(Clock::time_point t) {
 }
 struct Serial {
   int fd = -1;
-  bool drive = false, owned = false, stop_confirmed = false;
+  bool drive = false, owned = false, stop_confirmed = false, neutral_only = false;
   std::uint32_t sequence = 0;
   std::ofstream *tx = nullptr;
   ~Serial() {
@@ -65,6 +65,11 @@ struct Serial {
   }
   void send(const std::string &line) {
     ensure(drive && owned && fd >= 0, "Unowned/shadow serial cannot transmit");
+    if (neutral_only)
+      ensure(line==command_frame(sequence,"STOP",0,75) ||
+             line==command_frame(sequence,"ARM",0,75) ||
+             line==command_frame(sequence,"RUN",0,75),
+             "Neutral serial gate rejected command");
     std::size_t n = 0;
     auto start = Clock::now();
     while (n < line.size()) {
@@ -139,7 +144,8 @@ public:
 struct Options {
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
-  bool tracking_pty_test = false;
+  bool tracking_pty_test = false, tracking_neutral_preflight = false;
+  bool confirm_disconnected = false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -152,6 +158,14 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--tracking-pty-test") {
       o.tracking_pty_test = true;
+      continue;
+    }
+    if (a == "--tracking-neutral-preflight") {
+      o.tracking_neutral_preflight = true;
+      continue;
+    }
+    if (a == "--confirm-disconnected") {
+      o.confirm_disconnected = true;
       continue;
     }
     if (a == "--drive") {
@@ -208,9 +222,15 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
-  ensure(!o.tracking_pty_steps_set || o.tracking_pty_test,
-         "--tracking-pty-steps requires --tracking-pty-test");
-  if (o.tracking_pty_test)
+  ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
+         "Select only one tracking test transport");
+  ensure(!o.tracking_pty_steps_set || o.tracking_pty_test || o.tracking_neutral_preflight,
+         "--tracking-pty-steps requires a tracking test");
+  ensure(o.confirm_disconnected == o.tracking_neutral_preflight,
+         "Neutral preflight requires --confirm-disconnected, motor and servo power OFF");
+  if (o.tracking_neutral_preflight && !o.tracking_pty_steps_set)
+    o.tracking_pty_steps=48;
+  if (o.tracking_pty_test || o.tracking_neutral_preflight)
     ensure(!o.drive && !o.keyboard && o.input.empty() && !o.device.empty() &&
            !o.model.empty() && !o.settings.empty() && !o.reference.empty() &&
            !o.output.empty(), "PTY test requires explicit inputs/device/output, no drive");
@@ -270,7 +290,9 @@ int main(int argc, char **argv) {
                    "Shadow by default. Drive requires --drive and explicit\n"
                    "--x0 X --y0 Y --yaw0-deg DEG; shorthand drive waits for r, q stops.\n"
                    "Use --keyboard for explicit drive. No replay drive.\n"
-                   "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n";
+                   "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
+                   "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
+                   "Explicit model/settings/reference/output/device required. Motor and servo OFF.\n";
       return 0;
     }
     auto o = options(argc, argv);
@@ -295,7 +317,8 @@ int main(int argc, char **argv) {
     ensure(!o.drive || !tracking_only,
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(model, config, path, modes.at(o.mode), o.seed);
-    if (o.tracking_pty_test) return run_tracking_pty(o,session,path,config);
+    if (o.tracking_pty_test || o.tracking_neutral_preflight)
+      return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
     const double tracking_max = config.at("state_upper").at(0);
     // tính toán thời gian và chi phí tính toán của các phần => đánh giá được đáp ứng thời gian thực không
