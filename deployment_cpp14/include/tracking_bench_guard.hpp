@@ -22,12 +22,13 @@ inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
 inline double bench_count_speed(const Telemetry &t) {
   return t.enc_interval_ms?t.delta_ticks*Config{}.metres_per_count/(t.enc_interval_ms*.001):NAN;
 }
-inline bool bench_sample_ok(const Telemetry &t) {
+inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false) {
   const double v=bench_count_speed(t);
+  const double lower=post_stop?-.01:0;
   return t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
-    std::isfinite(t.speed)&&std::isfinite(v)&&t.speed>=0&&t.speed<bench_measured_max&&
-    v>=0&&v<bench_measured_max&&std::abs(t.speed-v)<=.005&&
-    t.servo_deg==75&&t.pwm>=0&&std::isfinite(t.gyro_dps)&&
+    std::isfinite(t.speed)&&std::isfinite(v)&&t.speed>=lower&&t.speed<bench_measured_max&&
+    v>=lower&&v<bench_measured_max&&std::abs(t.speed-v)<=.005&&
+    t.servo_deg==75&&t.pwm>=0&&(!post_stop||(t.speed>=0&&v>=0)||t.pwm==0)&&std::isfinite(t.gyro_dps)&&
     std::abs(t.gyro_dps*pi/180)<=.1;
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {

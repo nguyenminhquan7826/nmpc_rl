@@ -51,6 +51,12 @@ int main(int argc,char **argv) {
   b.delta_ticks=15;b.speed=bench_count_speed(b);assert(!bench_sample_ok(b));
   b.enc_ms=1000;assert(!std::isfinite(bench_window_speed(b,a)));
   assert(bench_tick_delta(INT32_MIN,INT32_MAX)==1);
+  auto recoil=a;recoil.delta_ticks=-1;recoil.speed=-.0084;
+  assert(!bench_sample_ok(recoil));
+  assert(bench_sample_ok(recoil,true));
+  recoil.pwm=1;assert(!bench_sample_ok(recoil,true));
+  recoil.pwm=0;recoil.delta_ticks=-2;recoil.speed=-.0167;
+  assert(!bench_sample_ok(recoil,true));
   auto m=read_numbers(argv[1],"AC_MODEL_V1"),
        c=read_numbers(argv[3],"NMPC_HARDWARE_V1");
   c["state_lower"][0]=.05;

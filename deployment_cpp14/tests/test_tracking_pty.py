@@ -151,7 +151,7 @@ class TrackingPTY(unittest.TestCase):
    seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
    # Reproduce the observed coast: encoder total can increase in the
    # first zero instantaneous-speed sample after the final STOP.
-   total_ticks=0;coast_next=False
+   total_ticks=0;coast_next=0
    start=time.monotonic();next_tel=None
    try:
     while proc.poll() is None and time.monotonic()-start<10:
@@ -162,9 +162,15 @@ class TrackingPTY(unittest.TestCase):
        self.assertEqual(actions,['STOP'])
        os.write(keys[0],b'r');key_sent=True
       reported=.02 if motion and 'RUN' in actions and armed else speed
-      if coast_next:
-       total_ticks+=5;coast_next=False
-      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},0,{reported},'
+      delta_ticks=0
+      if coast_next==3:
+       total_ticks+=5;coast_next=2
+      elif coast_next==2:
+       # -1 count in the last 10 ms, but net zero over the 40 ms window.
+       reported=-.0084;delta_ticks=-1;coast_next=1
+      elif coast_next==1:
+       total_ticks-=1;coast_next=0
+      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
      except (BlockingIOError,OSError):pass
@@ -177,7 +183,7 @@ class TrackingPTY(unittest.TestCase):
       if act=='STOP':
        armed=False;speed=0;servo=75
        if rehearsal and not corrupt_after_arm and 'RUN' in actions:
-        coast_next=True
+        coast_next=3
        if next_tel is None:
         next_tel=now+.025
         if rehearsal:
@@ -256,6 +262,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['bench_rehearsal'],'1')
      self.assertEqual(summary['operator_start'],'1')
      self.assertEqual(summary['bench_stop_count_samples'],'3')
+     self.assertEqual(summary['bench_stop_recoil_samples'],'1')
      self.assertEqual(summary['reason'],'completed')
      self.assertEqual(summary['fault_stop_attempts'],'0')
      self.assertEqual(actions.count('STOP'),2)

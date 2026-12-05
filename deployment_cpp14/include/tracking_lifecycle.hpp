@@ -18,6 +18,7 @@ class TrackingLifecycle {
   std::string reason_;
   double entered_ = 0, last_host_ = 0, sent_ = 0, acked_ = 0;
   double floor_, ceiling_, target_, increment_, ts_;
+  bool allow_stop_recoil_;
   bool pending_ = false, ack_ = false, have_clock_ = false;
   bool have_sample_ = false;
   std::uint32_t expected_ = 0, ack_ms_ = 0, enc_seq_ = 0, imu_seq_ = 0;
@@ -49,7 +50,12 @@ class TrackingLifecycle {
       fault("unhealthy_telemetry");
       return false;
     }
-    if (p.speed < 0 || p.speed > ceiling_) {
+    // The optional bench exception is valid only after a matched disarm ACK
+    // and fresh post-ACK samples with neutral reported outputs. Never active.
+    const bool recoil=allow_stop_recoil_ && phase_==TrackingPhase::Stop &&
+      ack_ && newer(p.enc_ms,ack_ms_) && newer(p.read_start_ms,ack_ms_) &&
+      p.pwm==0 && p.servo_deg==75 && p.speed>=-.01;
+    if ((p.speed < 0 && !recoil) || p.speed > ceiling_) {
       fault("speed_outside_safety_domain");
       return false;
     }
@@ -69,9 +75,9 @@ public:
   // Candidate startup policy for dry-run, not motor-calibrated settings.
   explicit TrackingLifecycle(double floor = .05, double ceiling = .15,
                              double target = .08, double increment = .01,
-                             double ts = .08)
+                             double ts = .08, bool allow_stop_recoil = false)
       : floor_(floor), ceiling_(ceiling), target_(target),
-        increment_(increment), ts_(ts) {
+        increment_(increment), ts_(ts),allow_stop_recoil_(allow_stop_recoil) {
     if (!(std::isfinite(floor) && std::isfinite(ceiling) &&
           std::isfinite(target) && std::isfinite(increment) &&
           std::isfinite(ts) && floor > 0 && target >= floor + .01 &&
@@ -175,7 +181,7 @@ public:
       stable_ = stable ? stable_ + 1 : 0;
       if (stable_ >= 3) phase_ = TrackingPhase::Tracking;
     } else {
-      const bool stationary = p.speed <= .01 &&
+      const bool stationary = p.speed >= 0 && p.speed <= .01 &&
                               std::abs(p.gyro_dps * pi / 180) <= .1 &&
                               p.servo_deg == 75 && p.pwm == 0;
       stable_ = stationary ? stable_ + 1 : 0;

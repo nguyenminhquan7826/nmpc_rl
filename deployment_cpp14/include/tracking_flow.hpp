@@ -48,9 +48,9 @@ class TrackingFlow {
   }
 public:
   TrackingFlow(HardwareSession &session, double floor = .05,
-               double ceiling = .15)
+               double ceiling = .15, bool allow_stop_recoil = false)
       : session_(session),
-        lifecycle_(floor, ceiling, .08, .01, session.period()),
+        lifecycle_(floor, ceiling, .08, .01, session.period(),allow_stop_recoil),
         ts_(session.period()), floor_(floor), ceiling_(ceiling) {}
   TrackingPhase phase() const { return lifecycle_.phase(); }
   const std::string &reason() const { return lifecycle_.reason(); }

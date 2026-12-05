@@ -113,6 +113,30 @@ int main() {
   assert(stopped.acknowledge(ack(1,1011,false),.011));
   stopped.tick(2.02);
   assert(stopped.phase()==TrackingPhase::Fault);
+  // No reverse allowance during START or before a disarm ACK.
+  TrackingLifecycle reverse_start(.05,.15,.08,.01,.08,true);
+  assert(reverse_start.begin_after_arm(tel(1,1000,0),0));
+  assert(!reverse_start.feedback(tel(2,1040,-.0084),.04));
+  assert(reverse_start.phase()==TrackingPhase::Fault);
+  TrackingLifecycle reverse_pending(.05,.15,.08,.01,.08,true);
+  assert(reverse_pending.begin_after_arm(tel(1,1000,0),0));
+  assert(reverse_pending.stop_sent(1,.01));
+  assert(!reverse_pending.feedback(tel(2,1040,-.0084),.04));
+  assert(reverse_pending.phase()==TrackingPhase::Fault);
+  TrackingLifecycle recoil_stop(.05,.15,.08,.01,.08,true);
+  assert(recoil_stop.begin_after_arm(tel(1,1000,0),0));
+  assert(recoil_stop.stop_sent(1,.01));
+  assert(recoil_stop.acknowledge(ack(1,1011,false),.011));
+  assert(recoil_stop.feedback(tel(2,1040,-.0084),.04));
+  for(unsigned i=0;i<3;++i)
+    assert(recoil_stop.feedback(tel(3+i,1080+40*i,0),.08+.04*i));
+  assert(recoil_stop.phase()==TrackingPhase::Stopped);
+  TrackingLifecycle reverse_large(.05,.15,.08,.01,.08,true);
+  assert(reverse_large.begin_after_arm(tel(1,1000,0),0));
+  assert(reverse_large.stop_sent(1,.01));
+  assert(reverse_large.acknowledge(ack(1,1011,false),.011));
+  assert(!reverse_large.feedback(tel(2,1040,-.0167),.04));
+  assert(reverse_large.phase()==TrackingPhase::Fault);
   TrackingLifecycle stalled;
   assert(stalled.begin_after_arm(tel(1,1000,0),0));
   stalled.tick(5.01);

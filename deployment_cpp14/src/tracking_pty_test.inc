@@ -110,7 +110,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session);
+  TrackingFlow flow(session,.05,.15,operator_gate);
   TrackingSlots slots(session.period());
   Config odom_cfg;
   odom_cfg.gyro_sign=1;
@@ -149,6 +149,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   Telemetry bench_last{};
   bool bench_have_sample=false;
   unsigned bench_stop_stable=0;
+  std::size_t bench_stop_recoil_samples=0;
   std::uint32_t bench_stop_ack_ms=0;
   Telemetry bench_stop_last{};
   bool bench_stop_have_sample=false,bench_stop_wait_logged=false;
@@ -353,11 +354,21 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (sync_guard && wire==WirePhase::WaitHealthy && !after(t)) {
       ++neutral_pre_gate_ignored;return;
     }
+    const bool post_stop=operator_gate&&stop_ack&&
+      (flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped)&&
+      newer(t.enc_ms,bench_stop_ack_ms)&&newer(t.read_start_ms,bench_stop_ack_ms);
+    const bool recoil_allowed=post_stop&&t.pwm==0&&t.servo_deg==75&&t.speed>=-.01;
     if (t.protocol_version!=2 || (t.flags&3)!=3 ||
         t.system_status!=5 || t.system_error!=0 ||
         t.tx_ms-t.enc_ms>100 || t.tx_ms-t.imu_ms>100 ||
         (t.enc_ms-t.imu_ms>50 && t.imu_ms-t.enc_ms>50) ||
-        t.speed<0 || t.speed>.15) {fail("pty_telemetry_safety");return;}
+        (t.speed<0&&!recoil_allowed) || t.speed>.15) {
+      fail("pty_telemetry_safety");
+      events<<now()<<",telemetry_safety_detail,"<<t.sequence<<','<<t.speed<<','
+            <<t.flags<<','<<t.system_status<<','<<t.system_error<<','
+            <<t.tx_ms-t.enc_ms<<','<<t.tx_ms-t.imu_ms<<'\n';events.flush();
+      return;
+    }
     // Raw speed floor is checked even for duplicate or rejected odometry.
     if (!neutral && flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
       fail("tracking_speed_outside_domain");return;
@@ -375,7 +386,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if(bench) {
       bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
-      if(!bench_sample_ok(t)){fail("bench_speed_count_or_output_guard");return;}
+      if(!bench_sample_ok(t,post_stop)){fail("bench_speed_count_or_output_guard");return;}
     }
     const bool accepted_sample=odom.update(t,status);
     const auto &observed=odom.pose();
@@ -394,7 +405,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if(bench_have_sample) {
         const double window=bench_window_speed(t,bench_last);
         bench_peak_window=std::max(bench_peak_window,std::abs(window));
-        if(!std::isfinite(window)||window<0||window>=bench_measured_max) {
+        const bool post_stop_window=post_stop&&t.pwm==0&&t.servo_deg==75&&
+          newer(bench_last.enc_ms,bench_stop_ack_ms)&&
+          newer(bench_last.read_start_ms,bench_stop_ack_ms);
+        if(!std::isfinite(window)||window<(post_stop_window?-.01:0)||window>=bench_measured_max) {
           fail("bench_window_speed_guard");return;
         }
          if((wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&window>.01) {
@@ -405,6 +419,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
+    if(post_stop&&t.speed<0) {
+      ++bench_stop_recoil_samples;
+      events<<now()<<",bench_stop_recoil,"<<t.sequence<<','<<t.speed<<','<<t.delta_ticks<<'\n';
+      events.flush();
+    }
     // Extra STOP confirmation uses full encoder windows after STOP ACK.
     // The generic lifecycle can reach Stopped one sample earlier: retain
     // the disarmed transport until this independent condition also holds.
@@ -740,6 +759,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
          <<"\nbench_peak_window_speed_mps="<<bench_peak_window
+         <<"\nbench_stop_recoil_samples="<<bench_stop_recoil_samples
          <<"\nbench_stop_count_samples="<<bench_stop_stable
          <<"\nbench_rehearsal="<<rehearsal
          <<"\noperator_start="<<operator_start
@@ -775,7 +795,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
   if (neutral||bench)
     std::cerr<<(bench?"Raised-wheel bench: ":hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
-             <<(hil?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
+             <<((hil||bench)?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
              <<", summary="<<o.output<<"/summary.txt\n";
   return reason=="completed" && stationary && stop_ack &&
       (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
