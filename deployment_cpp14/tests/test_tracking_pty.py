@@ -1,5 +1,5 @@
 """Real CTL/ACK/TEL2 frames over a virtual serial port. Never connects hardware."""
-import binascii, os, pty, subprocess, tempfile, time, unittest
+import binascii, csv, os, pty, signal, subprocess, tempfile, time, unittest
 from pathlib import Path
 from test_hardware_runner import setup, wire, EXE
 
@@ -44,6 +44,12 @@ class TrackingPTY(unittest.TestCase):
        # No selected feedback; keep telemetry alive long enough for ACK timeout.
        scheduled.append((last_sample_host+.04,speed,servo,40))
        continue
+      if fault=='interrupt' and action=='RUN' and runs==11:
+       proc.send_signal(signal.SIGINT)
+       continue
+      if fault=='overspeed_retry_stop' and action=='STOP' and runs and actions.count('STOP')==2:
+       scheduled.clear()
+       continue
       armed=int(action!='STOP')
       os.write(master,wire(f'ACK,1,{req},{armed},0,{ms+2},{req}'))
       if action=='STOP':
@@ -57,7 +63,7 @@ class TrackingPTY(unittest.TestCase):
         scheduled.append((now+.035,speed,servo,80))
        else:
         base=last_sample_host
-        if fault=='overspeed' and runs==11: speed=.1922
+        if fault in ('overspeed','overspeed_retry_stop') and runs==11: speed=.1922
         scheduled.append((base+.04,speed,servo,40))
         if fault=='missed_slot' and runs==11:
          scheduled.append((base+.12,speed,servo,80))
@@ -68,10 +74,28 @@ class TrackingPTY(unittest.TestCase):
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
+    with (p/'out/tracking_control.csv').open() as f:control=list(csv.DictReader(f))
+    with (p/'out/tracking_transitions.csv').open() as f:trans=list(csv.DictReader(f))
+    self.assertEqual(len(control),1 if fault else 2)
+    self.assertEqual(len(trans),0 if fault else 2)
+    self.assertEqual(int(summary['logged_transitions']),len(trans))
+    self.assertEqual(int(summary['logged_proposals']),len(control))
+    for c,t in zip(control,trans):
+     self.assertEqual(c['planned_seq'],t['command_seq'])
+     self.assertEqual(c['enc_ms'],t['enc_before_ms'])
+     self.assertEqual(c['imu_ms'],t['imu_before_ms'])
+     self.assertTrue(65<=int(t['enc_after_ms'])-int(t['enc_before_ms'])<=95)
+     self.assertEqual(t['source'],'synthetic_pty')
+     self.assertTrue(c['Q0'] and t['reward'])
     if fault:
      self.assertEqual(proc.returncode,2,out+err+str(summary))
      expected={'missing_ack':'tracking_ack_timeout','overspeed':'pty_telemetry_safety',
-               'missed_slot':'tracking_slot_deadline'}[fault]
+               'missed_slot':'tracking_slot_deadline',
+               'overspeed_retry_stop':'pty_telemetry_safety',
+               'interrupt':'pty_test_timeout_or_interrupt'}[fault]
+     if fault=='overspeed_retry_stop':
+      self.assertEqual(actions.count('STOP'),3)
+      self.assertEqual(summary['fault_stop_attempts'],'2')
      self.assertEqual(summary['reason'],expected)
      self.assertEqual(summary['tracking_runs'],'1')
      self.assertEqual(summary['stop_ack'],'1')
@@ -170,7 +194,11 @@ class TrackingPTY(unittest.TestCase):
     self.assertEqual(int(summary['neutral_transitions']),steps if neutral and not hil else 0)
     self.assertEqual(int(summary['virtual_tracking_transitions']),steps if hil else 0)
     if hil:
-     import csv
+     with (p/'out/tracking_transitions.csv').open() as f:trans=list(csv.DictReader(f))
+     self.assertEqual(len(trans),steps)
+     self.assertTrue(all(t['source']=='virtual_hil' for t in trans))
+     with (p/'out/tracking_states.csv').open() as f:physical=list(csv.DictReader(f))
+     self.assertTrue(all(float(t['physical_vx'])==0 for t in physical))
      with (p/'out/virtual_commands.csv').open() as f:rows=list(csv.DictReader(f))
      self.assertTrue(any(float(x['virtual_speed_mps'])>0 for x in rows))
      self.assertTrue(all(float(x['wire_speed_mps'])==0 and int(x['wire_servo_deg'])==75 for x in rows))
@@ -194,7 +222,7 @@ class TrackingPTY(unittest.TestCase):
   for mode in ['fixed','actor_adapt','critic_adapt','full_adapt']:
    with self.subTest(mode=mode):self.run_case(mode)
  def test_missing_ack_and_overspeed(self):
-  for fault in ['missing_ack','overspeed','missed_slot']:
+  for fault in ['missing_ack','overspeed','missed_slot','overspeed_retry_stop','interrupt']:
    with self.subTest(fault=fault):self.run_case('full_adapt',fault)
  def test_neutral_requires_confirmation(self):
   with tempfile.TemporaryDirectory() as d:

@@ -1,6 +1,7 @@
 #pragma once
 #include "hardware_session.hpp"
 #include <cmath>
+#include <chrono>
 namespace deployment {
 // Transport-independent coordinator. No serial access. The transport must
 // verify ARM, feed fresh selected telemetry/odometry and enforce its own
@@ -16,6 +17,9 @@ class TrackingFlow {
   Pose pose_;
   Telemetry sample_{};
   HardwareStep proposal_;
+  OnlineUpdate last_update_;
+  std::size_t proposal_count_=0;
+  double last_feedback_ms_=0;
   std::uint32_t expected_ = 0, ack_ms_ = 0, proposal_imu_ms_ = 0;
   std::uint32_t proposal_enc_ms_ = 0;
   bool sample_used_ = false, finished_ = false;
@@ -51,6 +55,14 @@ public:
   TrackingPhase phase() const { return lifecycle_.phase(); }
   const std::string &reason() const { return lifecycle_.reason(); }
   std::size_t transitions() const { return transitions_; }
+  std::size_t proposal_count() const { return proposal_count_; }
+  const Telemetry &selected_sample() const { return sample_; }
+  const OnlineUpdate &last_update() const { return last_update_; }
+  double last_feedback_ms() const { return last_feedback_ms_; }
+  std::uint32_t feedback_ack_ms() const { return ack_ms_; }
+  std::uint32_t feedback_command_seq() const { return expected_; }
+  std::uint32_t proposal_encoder_ms() const { return proposal_enc_ms_; }
+  std::uint32_t proposal_imu_ms() const { return proposal_imu_ms_; }
   bool needs_stop() const { return lifecycle_.needs_stop(); }
   bool finished() const { return finished_; }
   double startup_request() const { return lifecycle_.request(); }
@@ -129,7 +141,10 @@ public:
         !newer(p.enc_ms,ack_ms_) || !newer(p.read_start_ms,ack_ms_) ||
         !newer(p.enc_ms,proposal_enc_ms_)) return false;
     try {
-      session_.feedback(s,false,truncated);
+      const auto begin=std::chrono::steady_clock::now();
+      last_update_=session_.feedback(s,false,truncated);
+      last_feedback_ms_=std::chrono::duration<double,std::milli>(
+          std::chrono::steady_clock::now()-begin).count();
       ++transitions_;
       transaction_=Transaction::Idle;
       finished_=session_.reached() || truncated;
@@ -150,6 +165,7 @@ public:
     }
     try { proposal_=session_.propose(pose_); }
     catch (...) { fault("tracking_proposal_failed"); return false; }
+    ++proposal_count_;
     sample_used_=true;
     if (proposal_.reached) {
       session_.cancel(); finished_=true; return false;

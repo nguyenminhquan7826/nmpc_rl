@@ -35,7 +35,27 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   ensure(::mkdir(o.output.c_str(),0755)==0,"Cannot create PTY output");
   std::ofstream tx(o.output+"/tx.log"), raw(o.output+"/rx.log"),
       events(o.output+"/events.csv"), summary(o.output+"/summary.txt");
-  ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary),"Cannot create PTY logs");
+  std::ofstream states(o.output+"/tracking_states.csv"),
+      controls(o.output+"/tracking_control.csv"),
+      transitions(o.output+"/tracking_transitions.csv"),
+      acks(o.output+"/tracking_acks.csv");
+  ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary)&&bool(states)&&
+         bool(controls)&&bool(transitions)&&bool(acks),"Cannot create tracking logs");
+  copy_file(o.model,o.output+"/initial.model");
+  copy_file(o.settings,o.output+"/settings.txt");
+  copy_file(o.reference,o.output+"/reference.csv");
+  const char *source=hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
+  states<<"host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,physical_vx,physical_r,reported_servo,reported_pwm,reported_ticks\n";
+  controls<<"host_s,source,proposal_index,planned_seq,packet_seq,enc_ms,imu_ms,success,reached,clipped,progress,cte,solve_ms,attempts,solver_status,max_violation,proposal_ms,speed_request,servo_request";
+  for (const auto &name:{"state","reference","error","Q","R","P","control","applied"})
+    for (int j=0;j<(std::string(name)=="R"||std::string(name)=="control"||std::string(name)=="applied"?2:6);++j)
+      controls<<','<<name<<j;
+  controls<<'\n';
+  transitions<<"host_s,source,transition,command_seq,enc_before_ms,enc_after_ms,imu_before_ms,imu_after_ms,ack_ms,reward,td,actor_step_norm,critic_step_norm,batch_size,actor_updates,critic_updates,feedback_ms,observe_total_ms,actor_update_ms,critic_evaluate_ms,critic_update_ms,next_x,next_y,next_yaw,next_vx,next_r";
+  for(int j=0;j<6;++j)transitions<<",next_error"<<j;
+  transitions<<'\n';
+  acks<<"host_s,seq,armed,reason,mcu_ms,last_seq,matched,wait_ms\n";
+  for(auto *s:{&states,&controls,&transitions,&acks})s->precision(17);
   Serial port;
   port.open_device(o.device);
   if (!neutral) ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
@@ -102,6 +122,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::size_t neutral_transitions=0;
   double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
+  unsigned fault_stop_attempts=0;
+  double max_abs_slot_error_ms=0;
+  std::size_t logged_proposals=0,logged_transitions=0;
   Pose virtual_pose{};
   std::uint32_t virtual_enc_ms=0, virtual_ack_ms=0;
   double virtual_speed=0, candidate_speed=0;
@@ -138,9 +161,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   auto fail=[&](const std::string &why) {
     if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
     reason=why; flow.fault(why);
+    stop_ack=false;port.stop_confirmed=false;
+    wire=WirePhase::FaultAck;fault_stop_attempts=1;
+    emit("STOP",0,75);
     events<<now()<<",fault,"<<why<<'\n';events.flush();
-    stop_ack=false;
-    emit("STOP",0,75);wire=WirePhase::FaultAck;
   };
   auto newer=[](std::uint32_t a,std::uint32_t b){
     const auto d=a-b;return d!=0 && d<0x80000000U;
@@ -156,7 +180,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   auto consume=[&](const std::string &line) {
     Ack a{};
     if (line.compare(0,4,"ACK,")==0) {
-      if (!parse_ack(line,a) || a.seq!=expected) return;
+      if (!parse_ack(line,a)) return;
+      acks<<now()<<','<<a.seq<<','<<a.armed<<','<<a.reason<<','<<a.ms
+          <<','<<a.last_seq<<','<<(a.seq==expected)<<','<<(now()-sent)*1000<<'\n';
+      if (a.seq!=expected) return;
       if (wire==WirePhase::FaultAck) {
         if (a.reason==0 && !a.armed) {
           stop_ack=port.stop_confirmed=true;wire=WirePhase::Done;
@@ -165,7 +192,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       if (wire==WirePhase::Sync || wire==WirePhase::ArmAck) {
         const bool arm=wire==WirePhase::ArmAck;
-        if (a.reason!=0 || a.armed!=arm || (arm && a.last_seq!=a.seq)) {
+        if (now()-sent>.1 || a.reason!=0 || a.armed!=arm || (arm && a.last_seq!=a.seq)) {
           fail("initial_ack_rejected");return;
         }
         if (!arm) {
@@ -234,7 +261,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     std::abs(t.gyro_dps*pi/180)>.1)) {
       fail("neutral_motion_or_output");return;
     }
-    if (!odom.update(t,status)) {
+    const bool accepted_sample=odom.update(t,status);
+    const auto &observed=odom.pose();
+    states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
+          <<','<<accepted_sample<<','<<status<<','<<observed.x<<','<<observed.y
+          <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
+          <<','<<t.pwm<<','<<t.total_ticks<<'\n';
+    if (!accepted_sample) {
       odometry_status=status;
       events<<now()<<",odometry_rejected,"<<t.sequence<<','<<t.enc_ms
             <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
@@ -290,6 +323,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_slot_late_ms=std::max(max_slot_late_ms,
             (slots.lateness(arrival)-session.period())*1000);
+        max_abs_slot_error_ms=std::max(max_abs_slot_error_ms,
+            std::abs(slots.lateness(arrival)-session.period())*1000);
         slots.advance(t,arrival);
         selected_arrival=arrival;neutral_acked=false;
         ++neutral_transitions;
@@ -336,8 +371,24 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps);
       if (flow.transitions()!=before_transitions) {
         max_slot_late_ms=std::max(max_slot_late_ms,(slots.lateness(arrival)-session.period())*1000);
+        max_abs_slot_error_ms=std::max(max_abs_slot_error_ms,
+            std::abs(slots.lateness(arrival)-session.period())*1000);
         slots.advance(t,arrival);
         selected_arrival=arrival;
+        const auto &u=flow.last_update();
+        transitions<<arrival<<','<<source<<','<<flow.transitions()<<','
+          <<flow.feedback_command_seq()<<','<<flow.proposal_encoder_ms()<<','<<t.enc_ms
+          <<','<<flow.proposal_imu_ms()<<','<<t.imu_ms<<','<<flow.feedback_ack_ms()
+          <<','<<session.reward()<<','<<u.td<<','<<u.actor_step_norm<<','<<u.critic_step_norm
+          <<','<<u.batch_size<<','<<session.actor_updates()<<','<<session.critic_updates()
+          <<','<<flow.last_feedback_ms()<<','<<u.observe_total_ms<<','<<u.actor_update_ms
+          <<','<<u.critic_evaluate_ms<<','<<u.critic_update_ms
+          <<','<<feedback_pose.x<<','<<feedback_pose.y<<','<<feedback_pose.yaw
+          <<','<<feedback_pose.vx<<','<<feedback_pose.r;
+        for(double v:session.next_error())transitions<<','<<v;
+        transitions<<'\n';transitions.flush();
+        ensure(bool(transitions),"Transition log failed");
+        ++logged_transitions;
         events<<arrival<<",tracking_feedback_slot,"<<slots.index()<<'\n';events.flush();
       }
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());return;}
@@ -356,7 +407,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   emit("STOP",0,75);
   try {
     while (wire!=WirePhase::Done) {
-      if (wire==WirePhase::FaultAck && now()-sent>.1) break;
+      if (wire==WirePhase::FaultAck && now()-sent>.1) {
+        if (fault_stop_attempts>=2) break;
+        ++fault_stop_attempts;emit("STOP",0,75);
+      }
       if (wire!=WirePhase::FaultAck) {
         if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
         else if (neutral && wire==WirePhase::Sync && now()-sent>.1 &&
@@ -381,6 +435,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           if (c=='\n') {
             const bool valid=!overflow;
             std::string frame;frame.swap(buffer);overflow=false;
+            if (interrupted && wire!=WirePhase::FaultAck)
+              fail("pty_test_timeout_or_interrupt");
             if (valid) consume(frame);
           } else if (c!='\r' && !overflow) {
             if (buffer.size()<512) buffer+=c;
@@ -389,6 +445,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
       }
       if (wire!=WirePhase::Active) continue;
+      if (interrupted || now()>o.duration) {
+        fail("pty_test_timeout_or_interrupt");continue;
+      }
       if (neutral_only_test) {
         if (neutral_wait_ack && now()-sent>.1) {
           fail("neutral_ack_timeout");continue;
@@ -430,11 +489,33 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         ++startup_runs;next_send=now()+session.period();
       } else if (flow.phase()==TrackingPhase::Tracking && slots.admit(now())) {
         const auto begin=now();
-        if (!flow.propose(begin)) {
+        const auto count_before=flow.proposal_count();
+        const bool proposed=flow.propose(begin);
+        const double proposal_ms=(now()-begin)*1000;
+        if (flow.proposal_count()!=count_before) {
+          const auto &step=flow.proposal();
+          const auto &sample=flow.selected_sample();
+          controls<<begin<<','<<source<<','<<flow.proposal_count()<<','<<port.sequence+1
+            <<','<<sample.sequence<<','<<sample.enc_ms<<','<<sample.imu_ms
+            <<','<<step.success<<','<<step.reached<<','<<step.command.clipped
+            <<','<<step.progress<<','<<step.cte<<','<<step.solve_ms<<','<<step.retry.attempts
+            <<','<<step.retry.final_status<<','<<step.retry.max_violation<<','<<proposal_ms;
+          if(step.success)controls<<','<<step.command.speed<<','<<step.command.servo;
+          else controls<<",,";
+          auto vector=[&](const std::vector<double> &v,std::size_t n) {
+            for(std::size_t i=0;i<n;++i) {controls<<',';if(i<v.size())controls<<v[i];}
+          };
+          for(const auto *v:{&step.state,&step.reference,&step.error,&step.q})
+            vector(*v,6);
+          vector(step.r,2);vector(step.p,6);vector(step.control,2);vector(step.applied,2);
+          controls<<'\n';controls.flush();
+          ensure(bool(controls),"Control log failed");++logged_proposals;
+        }
+        if (!proposed) {
           if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
           continue;
         }
-        max_proposal_ms=std::max(max_proposal_ms,(now()-begin)*1000);
+        max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
         // Include the preceding feedback/learning and all proposal work.
         // Reserve the existing 20 ms serial write window, not only solve time.
@@ -461,7 +542,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   session.cancel();
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
-  summary<<"test_only=1\nneutral_preflight="<<neutral
+  summary<<"test_only=1\nstate_source="<<source
+         <<"\nlogged_proposals="<<logged_proposals
+         <<"\nlogged_transitions="<<logged_transitions
+         <<"\nfault_stop_attempts="<<fault_stop_attempts
+         <<"\ntracking_max_abs_slot_error_ms="<<max_abs_slot_error_ms
+         <<"\nneutral_preflight="<<neutral
          <<"\nneutral_hil="<<hil
          <<"\nvirtual_tracking_transitions="<<(hil?flow.transitions():0)
          <<"\nstartup_discarded_read_bytes="<<startup_discarded_bytes
