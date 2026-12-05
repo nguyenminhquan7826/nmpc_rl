@@ -150,6 +150,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   bool bench_have_sample=false;
   unsigned bench_stop_stable=0;
   std::uint32_t bench_stop_ack_ms=0;
+  Telemetry bench_stop_last{};
+  bool bench_stop_have_sample=false,bench_stop_wait_logged=false;
   auto faulting=[&](){return wire==WirePhase::FaultAck||wire==WirePhase::FaultSettling;};
   auto check_operator=[&](){
     if (!operator_gate || operator_stop || faulting() || wire==WirePhase::Done) return;
@@ -269,6 +271,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         else if (accepted) {
           if (flow.phase()==TrackingPhase::Stop) {
             stop_ack=true;bench_stop_ack_ms=a.ms;bench_stop_stable=0;
+            bench_stop_have_sample=false;bench_stop_wait_logged=false;
           }
           if (hil) {
             // ACK refers to the real neutral frame only; advance the ideal
@@ -394,11 +397,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if(!std::isfinite(window)||window<0||window>=bench_measured_max) {
           fail("bench_window_speed_guard");return;
         }
-        if(flow.phase()==TrackingPhase::Stop&&stop_ack&&
-            newer(t.enc_ms,bench_stop_ack_ms)&&newer(t.read_start_ms,bench_stop_ack_ms))
-          bench_stop_stable=(t.delta_ticks==0&&t.total_ticks==bench_last.total_ticks&&
-                            t.speed==0&&t.pwm==0)?bench_stop_stable+1:0;
-        if((wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&window>.01) {
+         if((wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&window>.01) {
           fail("bench_not_stationary");return;
         }
       }
@@ -406,6 +405,34 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
+    // Extra STOP confirmation uses full encoder windows after STOP ACK.
+    // The generic lifecycle can reach Stopped one sample earlier: retain
+    // the disarmed transport until this independent condition also holds.
+    // Apply the same policy in operator-gated PTY rehearsal.
+    if(operator_gate && stop_ack &&
+       (flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped)) {
+      if(now()-sent>2){fail("bench_stop_count_not_confirmed");return;}
+      if(newer(t.enc_ms,bench_stop_ack_ms)&&newer(t.read_start_ms,bench_stop_ack_ms)) {
+        const bool fresh=!bench_stop_have_sample||
+          (newer(t.sequence,bench_stop_last.sequence)&&
+           newer(t.enc_sequence,bench_stop_last.enc_sequence)&&
+           newer(t.imu_sequence,bench_stop_last.imu_sequence)&&
+           newer(t.enc_ms,bench_stop_last.enc_ms)&&
+           newer(t.imu_ms,bench_stop_last.imu_ms));
+        if(fresh) {
+          const bool zero_window=bench_stop_have_sample&&
+            t.enc_ms-bench_stop_last.enc_ms<=100&&t.imu_ms-bench_stop_last.imu_ms<=100&&
+            t.total_ticks==bench_stop_last.total_ticks;
+          const bool zero_output=t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
+            t.speed==0&&t.delta_ticks==0&&t.pwm==0&&t.servo_deg==75&&
+            std::abs(pose.r)<=.1;
+          bench_stop_stable=zero_window&&zero_output?bench_stop_stable+1:0;
+          bench_stop_last=t;bench_stop_have_sample=true;
+          events<<now()<<",bench_stop_count_sample,"<<t.sequence<<','<<bench_stop_stable<<'\n';
+          events.flush();
+        } else bench_stop_stable=0;
+      }
+    }
     if (neutral && (std::abs(t.speed)>.01 || t.pwm!=0 ||
         t.servo_deg!=75 || std::abs(pose.r)>.1)) {
       fail("neutral_motion_or_output");return;
@@ -539,7 +566,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         selected_arrival=arrival;
       }
       if (flow.phase()==TrackingPhase::Stopped) {
-        if(bench&&bench_stop_stable<3){fail("bench_stop_count_not_confirmed");return;}
+        if(operator_gate&&bench_stop_stable<3) {
+          if(!bench_stop_wait_logged) {
+            events<<now()<<",bench_stop_wait_counts,"<<t.sequence<<','<<bench_stop_stable<<'\n';
+            events.flush();bench_stop_wait_logged=true;
+          }
+          return;
+        }
         stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
       }
     }
@@ -557,8 +590,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         check_operator();
         if (operator_stop) fail("operator_abort");
         else if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
+        else if (operator_gate&&stop_ack&&flow.phase()==TrackingPhase::Stopped&&
+                 now()-sent>2)fail("bench_stop_count_not_confirmed");
         else if (bench&&bench_arm_time>=0&&now()-bench_arm_time>=2.5&&
-                 flow.phase()!=TrackingPhase::Stop)fail("bench_active_timeout");
+                 flow.phase()!=TrackingPhase::Stop&&flow.phase()!=TrackingPhase::Stopped)
+          fail("bench_active_timeout");
         else if (sync_guard && wire==WirePhase::Sync && now()-sent>.1 &&
                  sync_attempts<3) {
           ++sync_attempts;emit("STOP",0,75);

@@ -149,6 +149,9 @@ class TrackingPTY(unittest.TestCase):
      stdin=keys[1] if rehearsal else None,
      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
    seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
+   # Reproduce the observed coast: encoder total can increase in the
+   # first zero instantaneous-speed sample after the final STOP.
+   total_ticks=0;coast_next=False
    start=time.monotonic();next_tel=None
    try:
     while proc.poll() is None and time.monotonic()-start<10:
@@ -159,7 +162,9 @@ class TrackingPTY(unittest.TestCase):
        self.assertEqual(actions,['STOP'])
        os.write(keys[0],b'r');key_sent=True
       reported=.02 if motion and 'RUN' in actions and armed else speed
-      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{reported},'
+      if coast_next:
+       total_ticks+=5;coast_next=False
+      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},0,{reported},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
      except (BlockingIOError,OSError):pass
@@ -171,6 +176,8 @@ class TrackingPTY(unittest.TestCase):
       req,act=int(f[2]),f[3];actions.append(act)
       if act=='STOP':
        armed=False;speed=0;servo=75
+       if rehearsal and not corrupt_after_arm and 'RUN' in actions:
+        coast_next=True
        if next_tel is None:
         next_tel=now+.025
         if rehearsal:
@@ -248,6 +255,12 @@ class TrackingPTY(unittest.TestCase):
     if rehearsal:
      self.assertEqual(summary['bench_rehearsal'],'1')
      self.assertEqual(summary['operator_start'],'1')
+     self.assertEqual(summary['bench_stop_count_samples'],'3')
+     self.assertEqual(summary['reason'],'completed')
+     self.assertEqual(summary['fault_stop_attempts'],'0')
+     self.assertEqual(actions.count('STOP'),2)
+     events=(p/'out/events.csv').read_text()
+     self.assertIn(',bench_stop_wait_counts,',events)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
