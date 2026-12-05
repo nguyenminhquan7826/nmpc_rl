@@ -1,5 +1,5 @@
 """PTY contract: neutral commands only, no motor or board required."""
-import binascii, os, pty, subprocess, sys, termios, time, unittest
+import binascii, os, pty, signal, subprocess, sys, termios, time, unittest
 
 EXE = sys.argv.pop(1)
 def wire(payload):
@@ -83,7 +83,7 @@ class Tests(unittest.TestCase):
                     os.close(slave)
 
     def test_overspeed_neutral_only_and_persistent_latch(self):
-        for scenario in ('latch','watchdog','cleared_by_stop'):
+        for scenario in ('latch','watchdog','cleared_by_stop','no_latch'):
             with self.subTest(scenario=scenario):
                 master,slave=pty.openpty()
                 os.set_blocking(master,False)
@@ -124,17 +124,29 @@ class Tests(unittest.TestCase):
                                 else:armed=True;last=req
                             elif action=='RUN':
                                 runs+=1
-                                if runs==3:
+                                if runs==3 and scenario!='no_latch':
                                     armed=False
                                     latched=scenario!='watchdog'
                                 if latched:reason=2
                                 elif not armed:reason=3
                                 else:last=req
                             os.write(master,wire(f'ACK,1,{req},{int(armed)},{reason},{ms},{last}'))
+                            if scenario=='no_latch' and action=='RUN' and runs==4:
+                                proc.send_signal(signal.SIGINT)
                         time.sleep(.001)
                     out,err=proc.communicate(timeout=2)
                     self.assertEqual(proc.returncode,0 if scenario=='latch' else 2,out+err)
                     self.assertEqual(actions[:5],['STOP','ARM','RUN','RUN','RUN'])
+                    self.assertIn('encoder_sample: vx_mps=',out)
+                    self.assertIn('encoder_observation_started=1',out)
+                    stats=dict(line.split('=',1) for line in out.splitlines()
+                               if '=' in line and not line.startswith('encoder_sample:'))
+                    self.assertGreater(int(stats['encoder_observation_samples']),0)
+                    self.assertGreater(int(stats['overspeed_tel_samples']),0)
+                    self.assertAlmostEqual(float(stats['peak_abs_tel_speed_mps']),.1922)
+                    if scenario=='no_latch':
+                        self.assertIn('operator interrupted',err)
+                        self.assertNotIn('latch_detected=1',out)
                     self.assertEqual(actions[-1],'STOP')
                     self.assertIn('final_stop_confirmed=1',out)
                     if scenario=='latch':

@@ -35,3 +35,17 @@ PTY regression covers persistent latch, ordinary disarm rejection
 and a mock firmware incorrectly clearing the latch on STOP.
 Run the existing hardware_watchdog_contract and all CTest groups before
 connecting real hardware.
+
+## Diagnostic update
+
+The bench prints accepted fresh TEL2 encoder speed, observed peak, signed
+counts, delta, encoder timestamp/interval, and over-limit sample count about
+every 250 ms while observing manual motion. It reports observation counts,
+peak speed and start/latest counts on success **and failure**, including an
+operator interrupt. These statistics are limited to the armed neutral test
+window (not the later stationary verification); a zero observed peak does not
+prove the encoder never saw a 10 ms transient. No thresholds or command
+semantics changed. A mock unlatched MCU accepting neutral RUN during reported
+overspeed is interrupted and must report FAIL with retained measurements.
+If repeated accepted neutral RUNs coexist with reported overspeed, verify the
+actual flashed firmware and inspect the latch/counter in CubeIDE; do not drive.

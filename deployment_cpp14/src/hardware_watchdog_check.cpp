@@ -36,6 +36,10 @@ class Bench {
   bool monitor = false, manual_motion = false;
   std::size_t stationary_samples = 0, overspeed_samples = 0;
   double peak_abs_speed = 0;
+  bool speed_observation = false, observation_started = false;
+  std::size_t motion_samples = 0, moving_samples = 0;
+  std::int32_t ticks_at_start = 0, ticks_latest = 0;
+  Clock::time_point last_speed_print{};
 
   void send(const std::string &frame) {
     require(owned, "serial not owned");
@@ -101,9 +105,24 @@ class Bench {
                 last_tel = Clock::now();
                 ++healthy;
                 stationary_samples = stationary ? stationary_samples + 1 : 0;
-                if (manual_motion) {
+                if (speed_observation) {
+                  ++motion_samples;
+                  ticks_latest = t.total_ticks;
+                  if (std::abs(t.speed) > .02) ++moving_samples;
                   peak_abs_speed = std::max(peak_abs_speed,std::abs(t.speed));
                   if (std::abs(t.speed) > .15) ++overspeed_samples;
+                  const auto now = Clock::now();
+                  if (motion_samples == 1 || now-last_speed_print >= Ms(250)) {
+                    last_speed_print = now;
+                    std::cout<<"encoder_sample: vx_mps="<<t.speed
+                             <<" peak_abs_mps="<<peak_abs_speed
+                             <<" total_ticks="<<t.total_ticks
+                             <<" delta_ticks="<<t.delta_ticks
+                             <<" enc_ms="<<t.enc_ms
+                             <<" enc_interval_ms="<<t.enc_interval_ms
+                             <<" over_limit_samples="<<overspeed_samples
+                             <<'\n'<<std::flush;
+                  }
                 }
               }
               latest = t;
@@ -220,6 +239,8 @@ public:
     require(last.armed && last.reason==0 && last.last_seq==last.seq,
             "neutral RUN not accepted");
     manual_motion=true;
+    observation_started=speed_observation=true;
+    ticks_at_start=ticks_latest=latest.total_ticks;
     std::cout<<"neutral_run_accepted=1\n"
              <<"Manually turn the freely supported wheel, motor and servo power OFF. "
                "Stop turning as soon as latch_detected=1.\n"<<std::flush;
@@ -240,10 +261,9 @@ public:
               "unexpected RUN rejection (not overspeed latch)");
       last=a;
     }
+    speed_observation=false;
     require(latched,"no overspeed latch within 15s");
     std::cout<<"latch_detected=1\n"
-             <<"peak_abs_tel_speed_mps="<<peak_abs_speed<<'\n'
-             <<"overspeed_tel_samples="<<overspeed_samples<<'\n'
              <<"Stop rotating the wheel now.\n"<<std::flush;
     // STOP cannot clear the speed latch; wait for stationary samples after it.
     stop();
@@ -259,6 +279,15 @@ public:
     require(!probe.armed && probe.reason==2 && probe.last_seq==last.seq,
             "STOP cleared latch or ARM probe not rejected");
     std::cout<<"latch_persists_after_stop=1\n";
+  }
+  void report_overspeed_observation() const {
+    std::cout<<"encoder_observation_started="<<observation_started
+             <<"\nencoder_observation_samples="<<motion_samples
+             <<"\nencoder_moving_samples="<<moving_samples
+             <<"\npeak_abs_tel_speed_mps="<<peak_abs_speed
+             <<"\noverspeed_tel_samples="<<overspeed_samples
+             <<"\nencoder_ticks_at_start="<<ticks_at_start
+             <<"\nencoder_ticks_latest="<<ticks_latest<<'\n'<<std::flush;
   }
   ~Bench() {
     if (owned && !confirmed) {
@@ -301,6 +330,7 @@ int main(int argc, char **argv) {
     if (overspeed_check) bench.run_overspeed();
     else bench.run();
     bench.stop();
+    if (overspeed_check) bench.report_overspeed_observation();
     std::cout << (overspeed_check ? "result=PASS_OVERSPEED_LATCH\n"
                                   : "result=PASS_NEUTRAL_DISARM\n");
     return 0;
@@ -310,6 +340,7 @@ int main(int argc, char **argv) {
     catch (const std::exception &stop_error) {
       std::cerr << "final_stop_confirmed=0\nstop_error=" << stop_error.what() << '\n';
     }
+    if (overspeed_check) bench.report_overspeed_observation();
     std::cout << "result=FAIL\n";
     return 2;
   }
