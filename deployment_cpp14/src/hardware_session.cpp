@@ -30,6 +30,10 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
              config_.at("state_upper").size() == 6,
          "Invalid state bound shape");
   const double vx_min = config_.at("state_lower")[0];
+  tracking_retry_ = vx_min > 0;
+  solve_budget_ms_ = scalar(c, "solve_budget_ms");
+  ensure(solve_budget_ms_ > 0 && solve_budget_ms_ < ts_ * 1000,
+         "Invalid solve budget");
   ensure(std::isfinite(vx_min) && vx_min >= 0 &&
              vx_min <= scalar(c, "min_reference_speed") &&
              vx_min < config_.at("state_upper")[0] &&
@@ -123,16 +127,45 @@ HardwareStep HardwareSession::propose(const Pose &p) {
   }
   auto begin = Clock::now();
   step_.warm_start_ms = ms(begin_warm_start, begin);
-  solver_->set_step(x, previous_, ref.states, guess_, proposal.q, proposal.r,
-                    proposal.p);
-  auto result = solver_->evaluate_and_solve();
-  step_.solve_ms = std::chrono::duration<double, std::milli>(
-                       std::chrono::steady_clock::now() - begin)
-                       .count();
-  step_.success = result.at("success")[0] == 1;
+  // Use exactly one Actor proposal across both attempts. The retry guess
+  // follows the offline controller's rate-limited curvature rollout.
+  auto attempt_guess = guess_;
+  Values result;
+  auto attempt = [&]() {
+    solver_->set_step(x, previous_, ref.states, attempt_guess, proposal.q,
+                      proposal.r, proposal.p);
+    result = solver_->evaluate_and_solve();
+    return result;
+  };
+  auto rebuild = [&]() {
+    auto predicted = x, prev = previous_;
+    std::vector<double> states, controls;
+    const auto &model = config_.at("model");
+    for (int i = 0; i < n_; ++i) {
+      std::vector<double> u{drag_, std::atan((model[4] + model[5]) *
+                                           path_.curvature(ref.progress[i]))};
+      for (int j = 0; j < 2; ++j) {
+        double lo = std::max(config_.at("input_lower")[j],
+                             prev[j] + config_.at("du_lower")[j]);
+        double hi = std::min(config_.at("input_upper")[j],
+                             prev[j] + config_.at("du_upper")[j]);
+        ensure(lo <= hi, "Incompatible retry absolute/rate bounds");
+        u[j] = std::max(lo, std::min(hi, u[j]));
+      }
+      predicted = solver_->predict(predicted, u);
+      extend(states, predicted);
+      extend(controls, u);
+      prev = u;
+    }
+    extend(states, controls);
+    attempt_guess = std::move(states);
+  };
+  step_.retry = tracking_retry(tracking_retry_, solve_budget_ms_,
+      [&]() { return ms(begin_reference, Clock::now()); }, attempt, rebuild);
+  step_.solve_ms = ms(begin, Clock::now());
+  step_.success = step_.retry.success;
   if (step_.success) {
     step_.control = result.at("control");
-    guess_ = result.at("shifted");
     auto begin_mapping = Clock::now();
     step_.command = hardware_command(
         p.vx, step_.control[0], step_.control[1], ts_, drag_, limits_,
@@ -154,6 +187,11 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         step_.command.speed < config_.at("state_lower")[0] - 1e-5)
       step_.command.clipped = true;
     step_.command_mapping_ms = ms(begin_mapping, Clock::now());
+    if (tracking_retry_ && ms(begin_reference, Clock::now()) >= solve_budget_ms_) {
+      step_.retry.exceeded_budget = true;
+      step_.retry.success = step_.success = false;
+    }
+    if (step_.success) guess_ = result.at("shifted");
   }
   return step_;
 }

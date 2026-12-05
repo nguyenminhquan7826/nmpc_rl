@@ -50,6 +50,12 @@ class Tests(unittest.TestCase):
    rows=list(csv.DictReader((p/'out/control.csv').read_text().splitlines()))
    self.assertTrue(rows)
    self.assertTrue(all(.05<=float(row['vx'])<=.15 for row in rows))
+   for row in rows:
+    self.assertIn(int(row['solver_attempts']), (1,2))
+    self.assertGreaterEqual(float(row['solver_primary_ms']),0)
+    self.assertEqual(row['retry_budget_exceeded'],'0')
+   self.assertIn('retry_attempted=',summary)
+   self.assertIn('retry_recovered=',summary)
    self.assertEqual((p/'out/tx.log').read_bytes(),b'')
  def test_tracking_standstill_does_not_solve(self):
   with tempfile.TemporaryDirectory() as d:

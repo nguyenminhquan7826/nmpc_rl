@@ -4,6 +4,7 @@
 #include "online_controller.hpp"
 #include "reference_path.hpp"
 #include <memory>
+#include "tracking_retry.hpp"
 namespace deployment {
 struct HardwareStep {
   std::vector<double> state, reference, error, observation, q, r, p, control,
@@ -11,6 +12,7 @@ struct HardwareStep {
   HardwareCommand command{};
   double progress = 0, cte = 0, solve_ms = 0;
   bool success = false, reached = false;
+  RetryReport retry;
   double reference_ms = 0, feature_ms = 0, actor_proposal_ms = 0,
          command_mapping_ms = 0, warm_start_ms = 0;
 };
@@ -27,7 +29,8 @@ class HardwareSession {
   std::vector<double> next_error_;
   bool proposed_ = false, accepted_ = false, reached_ = false;
   int n_;
-  double ts_, end_, drag_;
+  double ts_, end_, drag_, solve_budget_ms_;
+  bool tracking_retry_;
   std::vector<double> state(const Pose &p) const;
 
 public:

@@ -332,7 +332,7 @@ int main(int argc, char **argv) {
            j++)
         log << ',' << k << j;
     }
-    log << ",slot_host_s,period_ms,reference_ms,feature_ms,actor_proposal_ms,warm_start_ms,command_mapping_ms,proposal_total_ms,feedback_ms,control_compute_ms,selected_packet_seq,latest_packet_seq,sample_receipt_age_ms,feedback_interval_ms,drive_phase_trim_ms\n";
+    log << ",slot_host_s,period_ms,reference_ms,feature_ms,actor_proposal_ms,warm_start_ms,command_mapping_ms,proposal_total_ms,feedback_ms,control_compute_ms,selected_packet_seq,latest_packet_seq,sample_receipt_age_ms,feedback_interval_ms,drive_phase_trim_ms,solver_attempts,solver_primary_success,solver_primary_ms,solver_primary_status,solver_final_status,solver_max_violation,retry_skipped_budget,retry_budget_exceeded\n";
     states << std::setprecision(17)
            << "host_s,packet_seq,tx_ms,imu_ms,accepted,status,X,Y,yaw,vx,r,"
               "system_status,system_error\n";
@@ -377,6 +377,8 @@ int main(int argc, char **argv) {
     bool have = false, have_step = false;
     bool tracking_entered = false;
     std::size_t below_tracking_samples = 0;
+    std::size_t retry_attempted = 0, retry_recovered = 0,
+                retry_skipped_budget = 0, retry_budget_exceeded = 0;
     double measured_speed_max_abs = 0;
     Telemetry latest{};
     Pose pose;
@@ -768,6 +770,12 @@ int main(int argc, char **argv) {
         }
       }
       current = session.propose(control_pose);
+       if (current.retry.attempts == 2) {
+         ++retry_attempted;
+         if (current.success) ++retry_recovered;
+       }
+       if (current.retry.skipped_budget) ++retry_skipped_budget;
+       if (current.retry.exceeded_budget) ++retry_budget_exceeded;
       const double proposal_ms = elapsed_ms(start);
       const double compute_ms = elapsed_ms(slot_begin);
       const double slot_host_s = std::chrono::duration<double>(slot_begin - origin).count();
@@ -816,13 +824,21 @@ int main(int argc, char **argv) {
       if (o.drive && has_period) log << imu_interval_ms;
       log << ',';
       if (o.drive) log << phase_trim_ms;
-      log << '\n';
+      log << ',' << current.retry.attempts << ',' << current.retry.primary_success
+          << ',' << current.retry.primary_ms << ',' << current.retry.primary_status
+          << ',' << current.retry.final_status << ',' << current.retry.max_violation
+          << ',' << current.retry.skipped_budget << ',' << current.retry.exceeded_budget
+          << '\n';
       log.flush();
       ensure(bool(log), "Control log failed");
       if (current.reached) {
         session.cancel();
         reason = "route_completed";
         exit_code = 0;
+        return;
+      }
+      if (current.retry.exceeded_budget) {
+        stop("tracking_solver_budget_exceeded");
         return;
       }
       if (!current.success) {
@@ -1035,7 +1051,11 @@ int main(int argc, char **argv) {
             << "\nmeasured_speed_max_abs_mps=" << measured_speed_max_abs
             << "\ntracking_gate_enabled=" << tracking_only
             << "\ntracking_gate_entered=" << tracking_entered
-            << "\nbelow_tracking_samples=" << below_tracking_samples << '\n'
+            << "\nbelow_tracking_samples=" << below_tracking_samples
+            << "\nretry_attempted=" << retry_attempted
+            << "\nretry_recovered=" << retry_recovered
+            << "\nretry_skipped_budget=" << retry_skipped_budget
+            << "\nretry_budget_exceeded=" << retry_budget_exceeded << '\n'
             << "scheduler=" << (o.drive ? "host_periodic_drive" :
                                  live_shadow ? "host_periodic_shadow" : "imu_sample_gated")
             << '\n';
