@@ -128,7 +128,9 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(True,hil=True,motion=True)
  def test_bench_rehearsal(self):
   self.free_running(False,rehearsal=True)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False):
+ def test_bench_rehearsal_corrupt_after_arm(self):
+  self.free_running(False,rehearsal=True,corrupt_after_arm=True)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -153,7 +155,7 @@ class TrackingPTY(unittest.TestCase):
      now=time.monotonic()
      if next_tel is not None and now>=next_tel:
       seq+=1;ms+=40;next_tel+=period
-      if rehearsal and not key_sent and seq>=6:
+      if rehearsal and not key_sent and seq>=7:
        self.assertEqual(actions,['STOP'])
        os.write(keys[0],b'r');key_sent=True
       reported=.02 if motion and 'RUN' in actions and armed else speed
@@ -171,6 +173,8 @@ class TrackingPTY(unittest.TestCase):
        armed=False;speed=0;servo=75
        if next_tel is None:
         next_tel=now+.025
+        if rehearsal:
+         os.write(master,b'TEL,2,broken,0000\r\n')
         if neutral:
          # Reordered valid old samples before STOP ACK would previously
          # poison odometry. A later stale sample follows that ACK too.
@@ -184,16 +188,32 @@ class TrackingPTY(unittest.TestCase):
         self.assertEqual(speed,0)
         self.assertEqual(servo,75)
       os.write(master,wire(f'ACK,1,{req},{int(armed)},0,{ms+2},{last}'))
+      if rehearsal and len(actions)==1 and act=='STOP':
+       os.write(master,b'TEL,2,broken,0000\r\n')
+      if corrupt_after_arm and act=='ARM':
+       os.write(master,b'TEL,2,broken,0000\r\n')
       if neutral and len(actions)==1 and act=='STOP':
        old_ms=ms-40;old_seq=9999
        os.write(master,wire(f'TEL,2,{old_seq},{old_ms},{old_seq},{old_ms},0,0,0,75,0,{old_seq},{old_ms-2},0,0,0,0,34,3,0,0,0,0,{old_ms-7},{old_ms-2},10,5,0'))
      time.sleep(.0005)
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
-    self.assertEqual(proc.returncode,2 if motion else 0,out+err+str(summary))
+    self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm else 0,out+err+str(summary))
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
     self.assertEqual(actions.count('ARM'),1)
+    if rehearsal:
+     self.assertEqual(summary['pre_sync_invalid_tel'],'1')
+     self.assertEqual(summary['pre_arm_invalid_tel'],'1')
+     self.assertEqual(summary['last_tel_parse_error'],'CRC mismatch')
+    if corrupt_after_arm:
+     self.assertEqual(summary['reason'],'bench_invalid_tel')
+     self.assertEqual(summary['active_invalid_tel'],'1')
+     self.assertEqual(actions.count('RUN'),0)
+     self.assertEqual(summary['tracking_transitions'],'0')
+     self.assertEqual(summary['stop_ack'],'1')
+     self.assertEqual(summary['stationary_confirmed'],'1')
+     return
     if motion:
      self.assertEqual(summary['reason'],'neutral_motion_or_output')
      self.assertEqual(summary['virtual_tracking_transitions'],'0')

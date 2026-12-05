@@ -135,6 +135,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   unsigned neutral_stable=0, sync_attempts=1, neutral_ready_samples=0;
   std::size_t neutral_pre_sync_ignored=0, neutral_pre_gate_ignored=0;
   std::string odometry_status="none";
+  std::size_t pre_sync_invalid_tel=0,pre_arm_invalid_tel=0,active_invalid_tel=0;
+  std::string last_tel_parse_error="none";
   std::size_t neutral_transitions=0;
   double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
@@ -282,9 +284,36 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
     Telemetry t{};std::string status;
     if (!parse(line,t,status)) {
-      if (wire==WirePhase::FaultSettling && line.compare(0,4,"TEL,")==0)
+      if (line.compare(0,4,"TEL,")!=0) return;
+      last_tel_parse_error=status;
+      if (wire==WirePhase::FaultSettling) {
         fault_stable=0;
-      else if(bench&&!faulting()&&line.compare(0,4,"TEL,")==0)fail("bench_invalid_tel");
+        return;
+      }
+      // STOP synchronization must precede any trust in received telemetry.
+      // Do not drain for a second with powered actuators: send STOP first.
+      // Stale/corrupt pre-sync TEL cannot authorize ARM, update odometry or
+      // refresh telemetry liveness. Keep the exact parser error in events.
+      if(sync_guard && wire==WirePhase::Sync) {
+        ++pre_sync_invalid_tel;
+        events<<now()<<",pre_sync_invalid_tel,0,"<<status<<'\n';events.flush();
+        return;
+      }
+      if(operator_gate && wire==WirePhase::WaitHealthy) {
+        // Still disarmed after verified STOP. Revoke readiness and any r;
+        // require three new healthy samples and a new operator authorization.
+        // Do not reset odometry or refresh last_sample; timeout still applies.
+        ++pre_arm_invalid_tel;
+        neutral_ready_samples=0;operator_start=false;
+        events<<now()<<",pre_arm_invalid_tel,0,"<<status<<'\n';events.flush();
+        if(pre_arm_invalid_tel>3)fail("bench_invalid_tel");
+        return;
+      }
+      if(operator_gate&&!faulting()) {
+        ++active_invalid_tel;
+        events<<now()<<",active_invalid_tel,0,"<<status<<'\n';events.flush();
+        fail("bench_invalid_tel");
+      }
       return;
     }
     if (wire==WirePhase::FaultSettling) {
@@ -685,6 +714,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nneutral_hil="<<hil
          <<"\nvirtual_tracking_transitions="<<(hil?flow.transitions():0)
          <<"\nstartup_discarded_read_bytes="<<startup_discarded_bytes
+         <<"\npre_sync_invalid_tel="<<pre_sync_invalid_tel
+         <<"\npre_arm_invalid_tel="<<pre_arm_invalid_tel
+         <<"\nactive_invalid_tel="<<active_invalid_tel
+         <<"\nlast_tel_parse_error="<<last_tel_parse_error
          <<"\nneutral_pre_sync_ignored="<<neutral_pre_sync_ignored
          <<"\nneutral_pre_gate_ignored="<<neutral_pre_gate_ignored
          <<"\nneutral_ready_samples="<<neutral_ready_samples
