@@ -1,5 +1,6 @@
 // Neutral-command-only integration test. No CasADi, model, or learning.
 #include "hardware_control.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -32,7 +33,9 @@ class Bench {
   Telemetry latest{};
   std::size_t healthy = 0;
   Odometry odom;
-  bool monitor = false;
+  bool monitor = false, manual_motion = false;
+  std::size_t stationary_samples = 0, overspeed_samples = 0;
+  double peak_abs_speed = 0;
 
   void send(const std::string &frame) {
     require(owned, "serial not owned");
@@ -89,14 +92,19 @@ class Bench {
                       "invalid TEL2");
               require(t.system_status == 5 && t.system_error == 0 &&
                       odom.update(t, status), "unhealthy telemetry");
-              require(std::abs(t.speed) <= .02 &&
-                      std::abs(t.gyro_dps * pi / 180) <= .1,
-                      "vehicle not stationary");
+              const bool stationary = std::abs(t.speed) <= .02 &&
+                  std::abs(t.gyro_dps * pi / 180) <= .1;
+              require(manual_motion || stationary, "vehicle not stationary");
               require(t.pwm == 0 && t.servo_deg == 75,
                       "non-neutral reported output");
               if (!healthy || t.imu_ms != latest.imu_ms) {
                 last_tel = Clock::now();
                 ++healthy;
+                stationary_samples = stationary ? stationary_samples + 1 : 0;
+                if (manual_motion) {
+                  peak_abs_speed = std::max(peak_abs_speed,std::abs(t.speed));
+                  if (std::abs(t.speed) > .15) ++overspeed_samples;
+                }
               }
               latest = t;
             }
@@ -187,6 +195,71 @@ public:
     require(!probe.armed && probe.reason == 3 && probe.last_seq == run.seq,
             "watchdog probe did not confirm disarmed");
   }
+  void run_overspeed() {
+    // Only neutral commands, even if an old/unlatched firmware accepts ARM.
+    // Bounded retries for the initial STOP only; never retry ARM/RUN.
+    Ack sync{};
+    bool synced = false;
+    for (int i=0; i<3 && !synced; ++i) {
+      try {
+        sync=command("STOP");
+        synced=sync.reason==0 && !sync.armed;
+      } catch (const std::runtime_error &) {
+        if (interrupted || i==2) throw;
+      }
+    }
+    require(synced,"initial STOP not confirmed");
+    seq=sync.last_seq;
+    monitor=true;
+    observe(Ms(200));
+    require(stationary_samples>=3,"insufficient stationary telemetry");
+    const auto arm=command("ARM");
+    require(arm.armed && arm.reason==0 && arm.last_seq==arm.seq,
+            "ARM not accepted; reset MCU only with actuators disconnected");
+    auto last=command("RUN");
+    require(last.armed && last.reason==0 && last.last_seq==last.seq,
+            "neutral RUN not accepted");
+    manual_motion=true;
+    std::cout<<"neutral_run_accepted=1\n"
+             <<"Manually turn the freely supported wheel, motor and servo power OFF. "
+               "Stop turning as soon as latch_detected=1.\n"<<std::flush;
+    const auto deadline=Clock::now()+Ms(15000);
+    bool latched=false;
+    while (Clock::now()<deadline) {
+      // Maintain ARM with neutral RUN, with healthy telemetry throughout.
+      observe(Ms(65));
+      if (Clock::now()>=deadline) break;
+      const auto a=command("RUN");
+      const auto interval=static_cast<std::uint32_t>(a.ms-last.ms);
+      require(interval>0 && interval<250,"neutral RUN interval unsafe/ambiguous");
+      if (!a.armed && a.reason==2 && a.last_seq==last.seq) {
+        latched=true;
+        break;
+      }
+      require(a.armed && a.reason==0 && a.last_seq==a.seq,
+              "unexpected RUN rejection (not overspeed latch)");
+      last=a;
+    }
+    require(latched,"no overspeed latch within 15s");
+    std::cout<<"latch_detected=1\n"
+             <<"peak_abs_tel_speed_mps="<<peak_abs_speed<<'\n'
+             <<"overspeed_tel_samples="<<overspeed_samples<<'\n'
+             <<"Stop rotating the wheel now.\n"<<std::flush;
+    // STOP cannot clear the speed latch; wait for stationary samples after it.
+    stop();
+    stationary_samples=0;
+    const auto stopped_deadline=Clock::now()+Ms(5000);
+    while (stationary_samples<3 && Clock::now()<stopped_deadline)
+      pump(stopped_deadline,0,nullptr);
+    require(stationary_samples>=3,"wheel not stationary after STOP");
+    manual_motion=false;
+    const auto probe=command("ARM"); // zero/neutral only
+    std::cout<<"arm_probe_armed="<<probe.armed<<'\n'
+             <<"arm_probe_reason="<<probe.reason<<'\n';
+    require(!probe.armed && probe.reason==2 && probe.last_seq==last.seq,
+            "STOP cleared latch or ARM probe not rejected");
+    std::cout<<"latch_persists_after_stop=1\n";
+  }
   ~Bench() {
     if (owned && !confirmed) {
       try { send("\r\n" + command_frame(++seq, "STOP", 0, 75)); }
@@ -200,13 +273,14 @@ public:
 
 int main(int argc, char **argv) {
   std::string device = "/dev/ttyACM0";
-  bool disconnected = false;
+  bool disconnected = false, overspeed_check = false;
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "--device" && i + 1 < argc) device = argv[++i];
     else if (arg == "--confirm-disconnected") disconnected = true;
+    else if (arg == "--overspeed-check") overspeed_check = true;
     else if (arg == "--help") {
-      std::cout << "hardware_watchdog_check --confirm-disconnected [--device /dev/ttyACM0]\n"
+      std::cout << "hardware_watchdog_check --confirm-disconnected [--device /dev/ttyACM0] [--overspeed-check]\n"
                    "Motor AND servo power must be disconnected; logic stays powered.\n"
                    "Only neutral ARM/RUN/STOP are supported.\n";
       return 0;
@@ -224,9 +298,11 @@ int main(int argc, char **argv) {
   Bench bench;
   try {
     bench.open(device);
-    bench.run();
+    if (overspeed_check) bench.run_overspeed();
+    else bench.run();
     bench.stop();
-    std::cout << "result=PASS_NEUTRAL_DISARM\n";
+    std::cout << (overspeed_check ? "result=PASS_OVERSPEED_LATCH\n"
+                                  : "result=PASS_NEUTRAL_DISARM\n");
     return 0;
   } catch (const std::exception &e) {
     std::cerr << "failure=" << e.what() << '\n';
