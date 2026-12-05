@@ -1,4 +1,8 @@
 #include "hardware_session.hpp"
+#include "tracking_flow.hpp"
+#ifdef __linux__
+#include <sys/sysmacros.h>
+#endif
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -134,6 +138,7 @@ public:
 struct Options {
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
+  bool tracking_pty_test = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
   unsigned seed = 0;
   double start_timeout = 60;
@@ -142,6 +147,10 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--tracking-pty-test") {
+      o.tracking_pty_test = true;
+      continue;
+    }
     if (a == "--drive") {
       o.drive = true;
       continue;
@@ -192,6 +201,10 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
+  if (o.tracking_pty_test)
+    ensure(!o.drive && !o.keyboard && o.input.empty() && !o.device.empty() &&
+           !o.model.empty() && !o.settings.empty() && !o.reference.empty() &&
+           !o.output.empty(), "PTY test requires explicit inputs/device/output, no drive");
   const bool shorthand = o.model.empty() || o.settings.empty() ||
       o.reference.empty() || o.output.empty() ||
       (o.device.empty() && o.input.empty());
@@ -232,6 +245,7 @@ void copy_file(const std::string &a, const std::string &b) {
   out << in.rdbuf();
   ensure(bool(out), "Snapshot write failed");
 }
+#include "tracking_pty_test.inc"
 } // namespace
 int main(int argc, char **argv) {
   using namespace deployment;
@@ -246,7 +260,8 @@ int main(int argc, char **argv) {
                    "Drive duration starts at first RUN, start timeout defaults to 60s.\n"
                    "Shadow by default. Drive requires --drive and explicit\n"
                    "--x0 X --y0 Y --yaw0-deg DEG; shorthand drive waits for r, q stops.\n"
-                   "Use --keyboard for explicit drive. No replay drive.\n";
+                   "Use --keyboard for explicit drive. No replay drive.\n"
+                   "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n";
       return 0;
     }
     auto o = options(argc, argv);
@@ -271,6 +286,7 @@ int main(int argc, char **argv) {
     ensure(!o.drive || !tracking_only,
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(model, config, path, modes.at(o.mode), o.seed);
+    if (o.tracking_pty_test) return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
     const double tracking_max = config.at("state_upper").at(0);
     // tính toán thời gian và chi phí tính toán của các phần => đánh giá được đáp ứng thời gian thực không

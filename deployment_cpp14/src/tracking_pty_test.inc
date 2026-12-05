@@ -1,0 +1,210 @@
+// Included inside hardware_runner's private namespace. Test transport only.
+// No physical UART can be selected; verify the opened fd before writes.
+int run_tracking_pty(const Options &o, HardwareSession &session,
+                     const ReferencePath &path, const Numbers &config) {
+#ifndef __linux__
+  (void)o; (void)session; (void)path; (void)config;
+  throw std::runtime_error("Tracking PTY test requires Linux");
+#else
+  const std::string prefix="/dev/pts/";
+  ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
+         o.device.size()>prefix.size() &&
+         o.device.substr(prefix.size()).find_first_not_of("0123456789")==std::string::npos,
+         "Tracking PTY test requires /dev/pts/N, never physical UART");
+  auto is_pty=[](const struct stat &st) {
+    return S_ISCHR(st.st_mode) && major(st.st_rdev)>=136 && major(st.st_rdev)<=143;
+  };
+  struct stat st{};
+  ensure(::lstat(o.device.c_str(),&st)==0 && is_pty(st),
+         "Tracking PTY test requires a devpts slave");
+  ensure(scalar(config,"max_speed")==.15 &&
+         config.at("state_lower").at(0)==.05 &&
+         config.at("state_upper").at(0)==.15 &&
+         std::abs(session.period()-.08)<1e-9,
+         "PTY fixture requires tracking speed domain and Ts=80ms");
+  ensure(::mkdir(o.output.c_str(),0755)==0,"Cannot create PTY output");
+  std::ofstream tx(o.output+"/tx.log"), raw(o.output+"/rx.log"),
+      events(o.output+"/events.csv"), summary(o.output+"/summary.txt");
+  ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary),"Cannot create PTY logs");
+  Serial port;
+  port.open_device(o.device);
+  ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
+         ::ttyname(port.fd) && o.device==::ttyname(port.fd),
+         "Opened device is not the requested PTY slave");
+  port.tx=&tx;
+  port.drive=true;
+  ::tcflush(port.fd,TCIFLUSH);
+  std::signal(SIGINT,signal_handler);
+  std::signal(SIGTERM,signal_handler);
+  TrackingFlow flow(session);
+  Config odom_cfg;
+  odom_cfg.gyro_sign=1;
+  const auto &initial=path.rows().front().state;
+  odom_cfg.x0=o.x?o.x0:initial[4];
+  odom_cfg.y0=o.y?o.y0:initial[5];
+  odom_cfg.yaw0=o.yaw?o.yaw0:initial[2];
+  odom_cfg.max_speed=.20;
+  Odometry odom(odom_cfg);
+  auto origin=Clock::now();
+  auto now=[&](){return seconds(origin);};
+  enum class WirePhase { Sync, WaitHealthy, ArmAck, PostArm, Active, FaultAck, Done };
+  WirePhase wire=WirePhase::Sync;
+  double sent=0, last_sample=0, next_send=0;
+  std::uint32_t expected=0, gate_ack_ms=0;
+  std::size_t startup_runs=0, tracking_runs=0;
+  bool stop_ack=false, stationary=false;
+  std::string reason="completed", buffer;
+  bool overflow=false;
+  auto emit=[&](const std::string &action,double speed,int servo) {
+    expected=++port.sequence;
+    port.send(command_frame(expected,action,speed,servo));
+    sent=now();
+    events<<sent<<",tx_"<<action<<','<<expected<<'\n';events.flush();
+  };
+  auto fail=[&](const std::string &why) {
+    if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
+    reason=why; flow.fault(why);
+    events<<now()<<",fault,"<<why<<'\n';events.flush();
+    stop_ack=false;
+    emit("STOP",0,75);wire=WirePhase::FaultAck;
+  };
+  auto newer=[](std::uint32_t a,std::uint32_t b){
+    const auto d=a-b;return d!=0 && d<0x80000000U;
+  };
+  auto after=[&](const Telemetry &p){
+    return newer(p.enc_ms,gate_ack_ms)&&newer(p.read_start_ms,gate_ack_ms);
+  };
+  auto aligned=[&](const Pose &p) {
+    return std::hypot(p.x-initial[4],p.y-initial[5])<=.15 &&
+      std::abs(std::atan2(std::sin(p.yaw-initial[2]),
+                         std::cos(p.yaw-initial[2])))<=.15;
+  };
+  auto consume=[&](const std::string &line) {
+    Ack a{};
+    if (line.compare(0,4,"ACK,")==0) {
+      if (!parse_ack(line,a) || a.seq!=expected) return;
+      if (wire==WirePhase::FaultAck) {
+        if (a.reason==0 && !a.armed) {
+          stop_ack=port.stop_confirmed=true;wire=WirePhase::Done;
+        }
+        return;
+      }
+      if (wire==WirePhase::Sync || wire==WirePhase::ArmAck) {
+        const bool arm=wire==WirePhase::ArmAck;
+        if (a.reason!=0 || a.armed!=arm || (arm && a.last_seq!=a.seq)) {
+          fail("initial_ack_rejected");return;
+        }
+        if (!arm) port.sequence=a.last_seq;
+        gate_ack_ms=a.ms;
+        wire=arm?WirePhase::PostArm:WirePhase::WaitHealthy;
+      } else if (wire==WirePhase::Active) {
+        const bool accepted=flow.acknowledge(a,now());
+        if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
+        else if (accepted && flow.phase()==TrackingPhase::Stop) stop_ack=true;
+      }
+      return;
+    }
+    if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
+    Telemetry t{};std::string status;
+    if (!parse(line,t,status)) return;
+    if (t.protocol_version!=2 || t.system_status!=5 || t.system_error!=0 ||
+        t.speed<0 || t.speed>.15) {fail("pty_telemetry_safety");return;}
+    if (!odom.update(t,status)) {
+      if (odom.faulted()) fail("pty_odometry_fault");
+      return;
+    }
+    last_sample=now();
+    const auto &pose=odom.pose();
+    if (wire==WirePhase::WaitHealthy && after(t)) {
+      if (!aligned(pose)||pose.vx>.02||std::abs(pose.r)>.1||t.servo_deg!=75) {
+        fail("pty_arm_pose");return;
+      }
+      emit("ARM",0,75);wire=WirePhase::ArmAck;
+    } else if (wire==WirePhase::PostArm && after(t)) {
+      if (!flow.begin_after_arm(t,pose,now())) {fail("pty_start_rejected");return;}
+      wire=WirePhase::Active;next_send=now();
+    } else if (wire==WirePhase::Active) {
+      const auto phase_before=flow.phase();
+      flow.feedback(t,pose,now(),tracking_runs>=2);
+      if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());return;}
+      if (phase_before==TrackingPhase::Start && flow.phase()==TrackingPhase::Tracking) {
+        if (!aligned(pose)) {fail("pty_handoff_alignment");return;}
+        events<<now()<<",tracking_entered,"<<t.sequence<<'\n';events.flush();
+        next_send=now();
+      }
+      if (flow.phase()==TrackingPhase::Stopped) {
+        stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
+      }
+    }
+  };
+  port.sequence=UINT32_MAX;
+  emit("STOP",0,75);
+  try {
+    while (wire!=WirePhase::Done) {
+      if (wire==WirePhase::FaultAck && now()-sent>.1) break;
+      if (wire!=WirePhase::FaultAck) {
+        if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
+        else if ((wire==WirePhase::Sync || wire==WirePhase::ArmAck) &&
+                 now()-sent>.1) fail("pty_initial_ack_timeout");
+        else if (wire!=WirePhase::Sync && wire!=WirePhase::ArmAck &&
+                 now()-last_sample>.12) fail("pty_telemetry_timeout");
+      }
+      pollfd fd{port.fd,POLLIN,0};
+      int ready=::poll(&fd,1,2);
+      if (ready<0 && errno==EINTR) continue;
+      ensure(ready>=0 && !(fd.revents&(POLLERR|POLLHUP|POLLNVAL)),"PTY disconnected");
+      if (fd.revents&POLLIN) {
+        char data[1024];auto n=::read(port.fd,data,sizeof(data));
+        if (n<0 && (errno==EAGAIN||errno==EINTR)) continue;
+        ensure(n>0,"PTY read failed");
+        raw.write(data,n);raw.flush();
+        for (ssize_t i=0;i<n && wire!=WirePhase::Done;++i) {
+          const char c=data[i];
+          if (c=='\n') {
+            if (!overflow) consume(buffer);
+            buffer.clear();overflow=false;
+          } else if (c!='\r' && !overflow) {
+            if (buffer.size()<512) buffer+=c;
+            else {buffer.clear();overflow=true;}
+          }
+        }
+      }
+      if (wire!=WirePhase::Active) continue;
+      flow.tick(now());
+      if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
+      if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
+        const auto seq=port.sequence+1;
+        if (!flow.stop_sent(seq,now())) {fail("pty_stop_rejected");continue;}
+        emit("STOP",0,75);continue;
+      }
+      if (now()+1e-9<next_send) continue;
+      if (flow.phase()==TrackingPhase::Start &&
+          flow.startup_sent(port.sequence+1,now())) {
+        emit("RUN",flow.startup_request(),75);
+        ++startup_runs;next_send=now()+session.period();
+      } else if (flow.phase()==TrackingPhase::Tracking && flow.propose(now())) {
+        const auto command=flow.proposal().command;
+        if (!flow.tracking_sent(port.sequence+1,now())) {
+          fail("pty_tracking_send_rejected");continue;
+        }
+        emit("RUN",command.speed,command.servo);
+        ++tracking_runs;next_send=now()+session.period();
+      }
+      if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
+    }
+  } catch (const std::exception &e) {
+    reason=std::string("pty_exception:")+e.what();
+    flow.fault(reason);
+    try {emit("STOP",0,75);} catch (...) {}
+  }
+  session.cancel();
+  write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
+  summary<<"test_only=1\nreason="<<reason
+         <<"\nstartup_runs="<<startup_runs<<"\ntracking_runs="<<tracking_runs
+         <<"\ntracking_transitions="<<flow.transitions()
+         <<"\nactor_updates="<<session.actor_updates()
+         <<"\ncritic_updates="<<session.critic_updates()
+         <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
+  return reason=="completed" && stationary && stop_ack ? 0:2;
+#endif
+}

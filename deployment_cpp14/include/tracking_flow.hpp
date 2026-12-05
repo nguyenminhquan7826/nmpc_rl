@@ -10,6 +10,7 @@ class TrackingFlow {
   TrackingLifecycle lifecycle_;
   double ts_, floor_, ceiling_, last_host_ = 0, sent_ = 0, acked_ = 0;
   bool have_clock_ = false, have_pose_ = false;
+  double sample_host_ = 0, proposed_host_ = 0;
   enum class Transaction { Idle, Proposed, AwaitAck, AwaitFeedback };
   Transaction transaction_ = Transaction::Idle;
   Pose pose_;
@@ -61,7 +62,9 @@ public:
     if (!clock(now)) return;
     lifecycle_.tick(now);
     if (phase()==TrackingPhase::Fault) { clear_transaction(); return; }
-    if (transaction_==Transaction::AwaitAck && now-sent_>.1)
+    if (transaction_==Transaction::Proposed && now-proposed_host_>=ts_)
+      fault("tracking_proposal_expired");
+    else if (transaction_==Transaction::AwaitAck && now-sent_>.1)
       fault("tracking_ack_timeout");
     else if (transaction_==Transaction::AwaitFeedback && now-acked_>.12)
       fault("tracking_feedback_timeout");
@@ -70,7 +73,7 @@ public:
     if (!clock(now)) return false;
     if (!pose_matches(p,s)) { fault("pose_sample_mismatch"); return false; }
     if (!lifecycle_.begin_after_arm(p,now)) return false;
-    pose_=s; sample_=p; have_pose_=true;
+    pose_=s; sample_=p; have_pose_=true; sample_host_=now;
     return true;
   }
   bool startup_sent(std::uint32_t seq,double now) {
@@ -105,7 +108,7 @@ public:
     const bool ok=lifecycle_.feedback(p,now);
     if (phase()==TrackingPhase::Fault) { clear_transaction(); return false; }
     if (!ok) return false;
-    pose_=s; sample_=p; have_pose_=true; sample_used_=false;
+    pose_=s; sample_=p; have_pose_=true; sample_host_=now; sample_used_=false;
     if (previous_phase==TrackingPhase::Start &&
         phase()==TrackingPhase::Tracking) {
       try { session_.initialize_tracking(s,lifecycle_.handoff()); }
@@ -136,6 +139,9 @@ public:
     tick(now);
     if (phase()!=TrackingPhase::Tracking || finished_ || !have_pose_ ||
         sample_used_ || transaction_!=Transaction::Idle) return false;
+    if (now-sample_host_>ts_*.5625) {
+      fault("tracking_sample_stale"); return false;
+    }
     if (pose_.vx<floor_ || pose_.vx>ceiling_) {
       fault("tracking_pose_outside_domain"); return false;
     }
@@ -151,6 +157,7 @@ public:
       return false;
     }
     transaction_=Transaction::Proposed;
+    proposed_host_=now;
     proposal_imu_ms_=sample_.imu_ms;
     proposal_enc_ms_=sample_.enc_ms;
     return true;

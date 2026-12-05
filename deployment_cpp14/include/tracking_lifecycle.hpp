@@ -141,7 +141,8 @@ public:
     if ((phase_ != TrackingPhase::Start && phase_ != TrackingPhase::Stop) ||
         !pending_ || ack_ || a.seq != expected_)
       return false;
-    if (a.reason != 0 || a.armed != (phase_ == TrackingPhase::Start)) {
+    if (a.reason != 0 || a.armed != (phase_ == TrackingPhase::Start) ||
+        (phase_ == TrackingPhase::Start && a.last_seq != a.seq)) {
       fault("lifecycle_command_rejected");
       return false;
     }

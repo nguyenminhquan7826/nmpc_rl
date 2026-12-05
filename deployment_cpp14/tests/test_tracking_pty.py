@@ -1,0 +1,91 @@
+"""Real CTL/ACK/TEL2 frames over a virtual serial port. Never connects hardware."""
+import binascii, os, pty, subprocess, tempfile, time, unittest
+from pathlib import Path
+from test_hardware_runner import setup, wire, EXE
+
+class TrackingPTY(unittest.TestCase):
+ def run_case(self, mode, fault=None):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d); args=setup(p)
+   settings=p/'settings'
+   settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
+   master,slave=pty.openpty()
+   os.set_blocking(master,False)
+   proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+     '--tracking-pty-test','--duration','6','--mode',mode],
+     stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   actions=[]; runs=0; ms=1000; seq=0; buf=b''; scheduled=[]
+   def send_sample(speed,servo=75):
+    nonlocal seq,ms
+    seq+=1;ms+=80
+    # Synthetic speed and zero ticks: protocol test, not vehicle dynamics.
+    os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},'
+       f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
+   try:
+    start=time.monotonic()
+    while proc.poll() is None and time.monotonic()-start<8:
+     now=time.monotonic()
+     for item in scheduled[:]:
+      due,speed,servo=item
+      if now>=due:
+       send_sample(speed,servo);scheduled.remove(item)
+     try: buf+=os.read(master,4096)
+     except (BlockingIOError,OSError): pass
+     while b'\n' in buf:
+      line,buf=buf.split(b'\n',1)
+      fields=line.decode().strip().split(',')
+      if fields[0]!='CTL': continue
+      self.assertEqual(int(fields[-1],16),binascii.crc_hqx(','.join(fields[:-1]).encode(),0xffff))
+      req=int(fields[2]); action=fields[3];actions.append(action)
+      speed=float(fields[4]);servo=int(fields[5])
+      if action=='RUN': runs+=1
+      if fault=='missing_ack' and action=='RUN' and runs==11:
+       continue
+      armed=int(action!='STOP')
+      os.write(master,wire(f'ACK,1,{req},{armed},0,{ms+2},{req}'))
+      if action=='STOP':
+       scheduled.clear()
+       for i in range(3 if runs else 1):
+        scheduled.append((now+.025+.035*i,0,75))
+      elif action=='ARM':
+       scheduled.append((now+.025,0,75))
+      elif action=='RUN':
+       if fault=='overspeed' and runs==11: speed=.1922
+       scheduled.append((now+(.035 if runs<=10 else .075),speed,servo))
+     time.sleep(.001)
+    out,err=proc.communicate(timeout=2)
+    summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
+    self.assertEqual(actions[:2],['STOP','ARM'])
+    self.assertEqual(actions[-1],'STOP')
+    if fault:
+     self.assertEqual(proc.returncode,2,out+err+str(summary))
+     self.assertEqual(summary['reason'], 'tracking_ack_timeout' if fault=='missing_ack' else 'pty_telemetry_safety')
+     self.assertEqual(summary['tracking_transitions'],'0')
+     self.assertEqual(summary['critic_updates'],'0')
+     self.assertEqual(summary['actor_updates'],'0')
+    else:
+     self.assertEqual(proc.returncode,0,out+err+str(summary))
+     self.assertEqual(summary['startup_runs'],'10')
+     self.assertEqual(summary['tracking_transitions'],'2')
+     self.assertEqual(summary['tracking_runs'],'2')
+     self.assertEqual(summary['stationary_confirmed'],'1')
+     self.assertEqual(summary['stop_ack'],'1')
+     self.assertEqual(int(summary['critic_updates']),2 if mode in ('critic_adapt','full_adapt') else 0)
+     self.assertEqual(int(summary['actor_updates']),2 if mode in ('actor_adapt','full_adapt') else 0)
+   finally:
+    if proc.poll() is None:proc.kill();proc.wait()
+    os.close(master);os.close(slave)
+ def test_four_modes(self):
+  for mode in ['fixed','actor_adapt','critic_adapt','full_adapt']:
+   with self.subTest(mode=mode):self.run_case(mode)
+ def test_missing_ack_and_overspeed(self):
+  for fault in ['missing_ack','overspeed']:
+   with self.subTest(fault=fault):self.run_case('full_adapt',fault)
+ def test_non_pty_rejected(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   r=subprocess.run([str(EXE),*args,'--device','/dev/null','--tracking-pty-test'],capture_output=True,text=True)
+   self.assertNotEqual(r.returncode,0)
+   self.assertIn('requires /dev/pts/N',r.stderr)
+   self.assertFalse((p/'out').exists())
+if __name__=='__main__':unittest.main()
