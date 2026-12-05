@@ -92,6 +92,62 @@ class TrackingPTY(unittest.TestCase):
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
     os.close(master);os.close(slave)
+ def test_free_running_drift(self):
+  # A synthetic MCU clock reports exactly 40 ms per sample while the
+  # host receives them every 41 ms. No sample is triggered by a RUN.
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   settings=p/'settings'
+   settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
+   master,slave=pty.openpty();os.set_blocking(master,False)
+   steps=32
+   proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
+     '--tracking-pty-test','--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
+     stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
+   start=time.monotonic();next_tel=None
+   try:
+    while proc.poll() is None and time.monotonic()-start<10:
+     now=time.monotonic()
+     if next_tel is not None and now>=next_tel:
+      seq+=1;ms+=40;next_tel+=.041
+      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},'
+       f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
+     try:buf+=os.read(master,4096)
+     except (BlockingIOError,OSError):pass
+     while b'\n' in buf:
+      line,buf=buf.split(b'\n',1)
+      f=line.decode().strip().split(',')
+      if f[0]!='CTL':continue
+      self.assertEqual(int(f[-1],16),binascii.crc_hqx(','.join(f[:-1]).encode(),0xffff))
+      req,act=int(f[2]),f[3];actions.append(act)
+      if act=='STOP':
+       armed=False;speed=0;servo=75
+       if next_tel is None:next_tel=now+.025
+      elif act=='ARM':armed=True;last=req
+      elif act=='RUN':
+       self.assertTrue(armed)
+       last=req;speed=float(f[4]);servo=int(f[5])
+      os.write(master,wire(f'ACK,1,{req},{int(armed)},0,{ms+2},{last}'))
+     time.sleep(.0005)
+    out,err=proc.communicate(timeout=2)
+    summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
+    self.assertEqual(proc.returncode,0,out+err+str(summary))
+    self.assertEqual(actions[:2],['STOP','ARM'])
+    self.assertEqual(actions[-1],'STOP')
+    self.assertEqual(actions.count('ARM'),1)
+    self.assertEqual(int(summary['tracking_runs']),steps)
+    self.assertEqual(int(summary['tracking_transitions']),steps)
+    self.assertEqual(int(summary['tracking_intermediate_samples']),steps)
+    self.assertEqual(summary['tracking_missed_slots'],'0')
+    self.assertEqual(summary['stationary_confirmed'],'1')
+    self.assertEqual(summary['actor_updates'],'0')
+    self.assertEqual(summary['critic_updates'],'0')
+    self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),25)
+    self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
+   finally:
+    if proc.poll() is None:proc.kill();proc.wait()
+    os.close(master);os.close(slave)
  def test_four_modes(self):
   for mode in ['fixed','actor_adapt','critic_adapt','full_adapt']:
    with self.subTest(mode=mode):self.run_case(mode)

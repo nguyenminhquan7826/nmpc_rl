@@ -54,7 +54,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::uint32_t expected=0, gate_ack_ms=0;
   std::size_t startup_runs=0, tracking_runs=0, intermediate_samples=0,
               missed_slots=0;
-  double max_slot_late_ms=0, max_proposal_ms=0;
+  double max_slot_late_ms=0, max_proposal_ms=0, max_compute_ms=0;
+  double selected_arrival=0;
   bool stop_ack=false, stationary=false;
   std::string reason="completed", buffer;
   bool overflow=false;
@@ -100,6 +101,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (!arm) port.sequence=a.last_seq;
         gate_ack_ms=a.ms;
         wire=arm?WirePhase::PostArm:WirePhase::WaitHealthy;
+        last_sample=now();
       } else if (wire==WirePhase::Active) {
         const bool accepted=flow.acknowledge(a,now());
         if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
@@ -110,8 +112,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
     Telemetry t{};std::string status;
     if (!parse(line,t,status)) return;
-    if (t.protocol_version!=2 || t.system_status!=5 || t.system_error!=0 ||
+    if (t.protocol_version!=2 || (t.flags&3)!=3 ||
+        t.system_status!=5 || t.system_error!=0 ||
+        t.tx_ms-t.enc_ms>100 || t.tx_ms-t.imu_ms>100 ||
+        (t.enc_ms-t.imu_ms>50 && t.imu_ms-t.enc_ms>50) ||
         t.speed<0 || t.speed>.15) {fail("pty_telemetry_safety");return;}
+    // Raw speed floor is checked even for duplicate or rejected odometry.
+    if (flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
+      fail("tracking_speed_outside_domain");return;
+    }
     if (!odom.update(t,status)) {
       if (odom.faulted()) fail("pty_odometry_fault");
       return;
@@ -141,10 +150,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
-      flow.feedback(t,pose,arrival,tracking_runs>=2);
+      flow.feedback(t,pose,arrival,tracking_runs>=o.tracking_pty_steps);
       if (flow.transitions()!=before_transitions) {
+        max_slot_late_ms=std::max(max_slot_late_ms,(slots.lateness(arrival)-session.period())*1000);
         slots.advance(t,arrival);
-        max_slot_late_ms=std::max(max_slot_late_ms,slots.lateness(arrival)*1000);
+        selected_arrival=arrival;
         events<<arrival<<",tracking_feedback_slot,"<<slots.index()<<'\n';events.flush();
       }
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());return;}
@@ -152,6 +162,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (!aligned(pose)) {fail("pty_handoff_alignment");return;}
         events<<now()<<",tracking_entered,"<<t.sequence<<'\n';events.flush();
         slots.begin(t,arrival);
+        selected_arrival=arrival;
       }
       if (flow.phase()==TrackingPhase::Stopped) {
         stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
@@ -208,10 +219,22 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         ++startup_runs;next_send=now()+session.period();
       } else if (flow.phase()==TrackingPhase::Tracking && slots.admit(now())) {
         const auto begin=now();
-        if (!flow.propose(begin)) continue;
+        if (!flow.propose(begin)) {
+          if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
+          continue;
+        }
         max_proposal_ms=std::max(max_proposal_ms,(now()-begin)*1000);
         const auto command=flow.proposal().command;
-        if (!slots.mark_sent(now()) || !flow.tracking_sent(port.sequence+1,now())) {
+        // Include the preceding feedback/learning and all proposal work.
+        // Reserve the existing 20 ms serial write window, not only solve time.
+        const double ready=now();
+        max_compute_ms=std::max(max_compute_ms,(ready-selected_arrival)*1000);
+        if (interrupted || ready>=o.duration ||
+            ready-selected_arrival>=session.period()-.02 ||
+            ready>=slots.due()+session.period()-.02) {
+          ++missed_slots;fail("tracking_compute_deadline");continue;
+        }
+        if (!slots.mark_sent(ready) || !flow.tracking_sent(port.sequence+1,ready)) {
           ++missed_slots;fail("pty_tracking_send_rejected");continue;
         }
         events<<begin<<",tracking_proposal_slot,"<<slots.index()<<'\n';events.flush();
@@ -234,6 +257,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_missed_slots="<<missed_slots
          <<"\ntracking_max_slot_late_ms="<<max_slot_late_ms
          <<"\ntracking_max_proposal_ms="<<max_proposal_ms
+         <<"\ntracking_max_compute_ms="<<max_compute_ms
+         <<"\ntracking_phase_trim_sum_ms="<<slots.trim_sum()*1000
+         <<"\ntracking_phase_trim_max_ms="<<slots.trim_max()*1000
          <<"\nactor_updates="<<session.actor_updates()
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';

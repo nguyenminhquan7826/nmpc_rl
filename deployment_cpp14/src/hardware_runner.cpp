@@ -140,6 +140,8 @@ struct Options {
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false;
+  unsigned tracking_pty_steps = 2;
+  bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
   unsigned seed = 0;
   double start_timeout = 60;
@@ -195,13 +197,19 @@ Options options(int argc, char **argv) {
         o.discard_ms = n;
       else if (a == "--start-timeout")
         o.start_timeout = n;
-      else if (a == "--seed") {
+      else if (a == "--tracking-pty-steps") {
+        ensure(n>=1 && n<=1000 && std::floor(n)==n,"Invalid PTY step count");
+        o.tracking_pty_steps=static_cast<unsigned>(n);
+        o.tracking_pty_steps_set=true;
+      } else if (a == "--seed") {
         ensure(n >= 0 && n <= 2147483647 && std::floor(n) == n, "Invalid seed");
         o.seed = static_cast<unsigned>(n);
       } else
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
+  ensure(!o.tracking_pty_steps_set || o.tracking_pty_test,
+         "--tracking-pty-steps requires --tracking-pty-test");
   if (o.tracking_pty_test)
     ensure(!o.drive && !o.keyboard && o.input.empty() && !o.device.empty() &&
            !o.model.empty() && !o.settings.empty() && !o.reference.empty() &&

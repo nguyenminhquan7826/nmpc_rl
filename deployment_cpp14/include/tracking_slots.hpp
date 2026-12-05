@@ -5,10 +5,10 @@
 #include <cstddef>
 #include <stdexcept>
 namespace deployment {
-// Fixed host epoch plus MCU sample interval. Pure policy; no sleeping,
+// Fixed host epoch, bounded phase trim, and MCU sample interval. Pure policy; no sleeping,
 // serial I/O or deadline preemption. Never issues catch-up commands.
 class TrackingSlots {
-  double ts_, epoch_=0;
+  double ts_, epoch_=0, trim_sum_=0, trim_max_=0, last_trim_=0;
   std::size_t index_=0;
   std::uint32_t enc_=0, imu_=0;
   bool active_=false, waiting_=false;
@@ -26,7 +26,10 @@ public:
   bool active() const {return active_;}
   bool waiting() const {return waiting_;}
   std::size_t index() const {return index_;}
-  double due() const {return epoch_+index_*ts_;}
+  double due() const {return epoch_+index_*ts_+trim_sum_;}
+  double trim_sum() const {return trim_sum_;}
+  double trim_max() const {return trim_max_;}
+  double last_trim() const {return last_trim_;}
   double lateness(double now) const {return now-due();}
   // 25 ms host tolerance is a candidate for PTY tests, not hard RT.
   bool expired(double now) const {
@@ -57,6 +60,12 @@ public:
   void advance(const Telemetry &p,double now) {
     if(classify(p,now)!=Sample::Eligible)
       throw std::logic_error("Invalid tracking slot advance");
+    // Correct only a small phase error per accepted transition. A full
+    // missed sample can never be hidden by trim because classify runs first.
+    const double error=now-(due()+ts_);
+    last_trim_=std::max(-.003,std::min(.003,error));
+    trim_sum_+=last_trim_;
+    trim_max_=std::max(trim_max_,std::abs(last_trim_));
     enc_=p.enc_ms;imu_=p.imu_ms;++index_;waiting_=false;
   }
 };

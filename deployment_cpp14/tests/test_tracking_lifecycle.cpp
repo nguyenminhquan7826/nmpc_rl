@@ -38,6 +38,22 @@ int main() {
     auto t=tel(2,1080,.08);t.enc_ms=1040;
     assert(skew.classify(t,3.08)==TrackingSlots::Sample::Early);
   }
+  // A 2.5% clock-rate offset exceeds the untrimmed 25 ms tolerance
+  // after 13 slots. Both directions remain bounded for 1000 slots.
+  for(double period:{.078,.082}) {
+    TrackingSlots s(.08);s.begin(tel(1,1000,.08),10);
+    for(unsigned i=0;i<1000;++i) {
+      const double t=10+i*period;
+      assert(s.admit(t)&&s.mark_sent(t+.004));
+      auto early=tel(2*i+2,1040+80*i,.08);
+      auto selected=tel(2*i+3,1080+80*i,.08);
+      assert(s.classify(early,t+period/2)==TrackingSlots::Sample::Early);
+      assert(s.classify(selected,t+period)==TrackingSlots::Sample::Eligible);
+      s.advance(selected,t+period);
+      assert(std::abs(s.lateness(t+period))<.004);
+      assert(s.trim_max()<=.003000001);
+    }
+  }
   TrackingLifecycle l;
   assert(l.begin_after_arm(tel(1, 1000, 0), 0));
   assert(l.phase() == TrackingPhase::Start);
