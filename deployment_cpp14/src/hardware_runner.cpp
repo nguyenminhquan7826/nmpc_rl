@@ -146,6 +146,7 @@ struct Options {
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false, tracking_neutral_preflight = false;
   bool confirm_disconnected = false, tracking_neutral_hil = false;
+  bool tracking_bench_rehearsal = false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -156,6 +157,10 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--tracking-bench-rehearsal") {
+      o.tracking_bench_rehearsal = true;
+      continue;
+    }
     if (a == "--tracking-pty-test") {
       o.tracking_pty_test = true;
       continue;
@@ -226,6 +231,10 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
+  ensure(!o.tracking_bench_rehearsal ||
+         (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
+          o.tracking_pty_steps<=8 && o.duration<=10),
+         "Bench rehearsal requires PTY, fixed mode, explicit pose, <=8 steps and <=10s");
   ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
          "Select only one tracking test transport");
   ensure(!o.tracking_pty_steps_set || o.tracking_pty_test || o.tracking_neutral_preflight,
@@ -297,6 +306,7 @@ int main(int argc, char **argv) {
                    "--x0 X --y0 Y --yaw0-deg DEG; shorthand drive waits for r, q stops.\n"
                    "Use --keyboard for explicit drive. No replay drive.\n"
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
+                   "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
                    "Add --tracking-neutral-hil for virtual dynamics with real neutral ACKs.\n"
                    "Explicit model/settings/reference/output/device required. Motor and servo OFF.\n";

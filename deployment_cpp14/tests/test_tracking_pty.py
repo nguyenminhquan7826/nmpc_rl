@@ -99,6 +99,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['reason'],expected)
      self.assertEqual(summary['tracking_runs'],'1')
      self.assertEqual(summary['stop_ack'],'1')
+     self.assertEqual(summary['stationary_confirmed'],'1')
+     self.assertEqual(summary['fault_stop_stationary_samples'],'3')
      self.assertEqual(summary['tracking_transitions'],'0')
      self.assertEqual(summary['critic_updates'],'0')
      self.assertEqual(summary['actor_updates'],'0')
@@ -124,7 +126,9 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(True,hil=True)
  def test_neutral_hil_motion_fault(self):
   self.free_running(True,hil=True,motion=True)
- def free_running(self,neutral,hil=False,motion=False):
+ def test_bench_rehearsal(self):
+  self.free_running(False,rehearsal=True)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -132,11 +136,15 @@ class TrackingPTY(unittest.TestCase):
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
-   steps=8 if hil else 32
+   steps=8 if hil or rehearsal else 32
+   keys=pty.openpty() if rehearsal else None
+   key_sent=False
    transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
    if hil:transport.append('--tracking-neutral-hil')
+   if rehearsal:transport+=['--tracking-bench-rehearsal','--x0','0','--y0','0','--yaw0-deg','0']
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
      *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
+     stdin=keys[1] if rehearsal else None,
      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
    seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
    start=time.monotonic();next_tel=None
@@ -145,6 +153,9 @@ class TrackingPTY(unittest.TestCase):
      now=time.monotonic()
      if next_tel is not None and now>=next_tel:
       seq+=1;ms+=40;next_tel+=period
+      if rehearsal and not key_sent and seq>=6:
+       self.assertEqual(actions,['STOP'])
+       os.write(keys[0],b'r');key_sent=True
       reported=.02 if motion and 'RUN' in actions and armed else speed
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{reported},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
@@ -213,11 +224,16 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['neutral_pre_gate_ignored'],'1')
      self.assertEqual(summary['neutral_ready_samples'],'3')
      self.assertEqual(summary['odometry_status'],'none')
-    else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),25)
+    else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),5 if rehearsal else 25)
+    if rehearsal:
+     self.assertEqual(summary['bench_rehearsal'],'1')
+     self.assertEqual(summary['operator_start'],'1')
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
     os.close(master);os.close(slave)
+    if keys:
+     os.close(keys[0]);os.close(keys[1])
  def test_four_modes(self):
   for mode in ['fixed','actor_adapt','critic_adapt','full_adapt']:
    with self.subTest(mode=mode):self.run_case(mode)

@@ -8,9 +8,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
 #else
   const bool neutral=o.tracking_neutral_preflight;
   const bool hil=o.tracking_neutral_hil;
+  const bool rehearsal=o.tracking_bench_rehearsal;
+  const bool sync_guard=neutral||rehearsal;
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
-  if (hil) {
+  if (hil || rehearsal) {
     ensure(path.end()-path.start()>=1,"HIL requires a straight reference >=1m");
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
@@ -56,6 +58,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   transitions<<'\n';
   acks<<"host_s,seq,armed,reason,mcu_ms,last_seq,matched,wait_ms\n";
   for(auto *s:{&states,&controls,&transitions,&acks})s->precision(17);
+  Keyboard keyboard(rehearsal);
   Serial port;
   port.open_device(o.device);
   if (!neutral) ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
@@ -106,7 +109,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   Odometry odom(odom_cfg);
   auto origin=Clock::now();
   auto now=[&](){return seconds(origin);};
-  enum class WirePhase { Sync, WaitHealthy, ArmAck, PostArm, Active, FaultAck, Done };
+  enum class WirePhase { Sync, WaitHealthy, ArmAck, PostArm, Active, FaultAck, FaultSettling, Done };
   WirePhase wire=WirePhase::Sync;
   double sent=0, last_sample=0, next_send=0;
   std::uint32_t expected=0, gate_ack_ms=0;
@@ -122,7 +125,19 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::size_t neutral_transitions=0;
   double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
-  unsigned fault_stop_attempts=0;
+  unsigned fault_stop_attempts=0, fault_stable=0;
+  double fault_stop_acked_at=0;
+  std::uint32_t fault_ack_ms=0;
+  Telemetry fault_last{};
+  bool fault_have_sample=false, operator_start=false, operator_stop=false;
+  auto faulting=[&](){return wire==WirePhase::FaultAck||wire==WirePhase::FaultSettling;};
+  auto check_operator=[&](){
+    if (!rehearsal || operator_stop || faulting() || wire==WirePhase::Done) return;
+    bool request=false;
+    if (keyboard.stop_requested(request)) operator_stop=true;
+    if (request && wire==WirePhase::WaitHealthy && neutral_ready_samples>=3)
+      operator_start=true;
+  };
   double max_abs_slot_error_ms=0;
   std::size_t logged_proposals=0,logged_transitions=0;
   Pose virtual_pose{};
@@ -159,7 +174,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     events<<sent<<",tx_"<<action<<','<<expected<<'\n';events.flush();
   };
   auto fail=[&](const std::string &why) {
-    if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
+    if (faulting() || wire==WirePhase::Done) return;
     reason=why; flow.fault(why);
     stop_ack=false;port.stop_confirmed=false;
     wire=WirePhase::FaultAck;fault_stop_attempts=1;
@@ -185,8 +200,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<a.last_seq<<','<<(a.seq==expected)<<','<<(now()-sent)*1000<<'\n';
       if (a.seq!=expected) return;
       if (wire==WirePhase::FaultAck) {
-        if (a.reason==0 && !a.armed) {
-          stop_ack=port.stop_confirmed=true;wire=WirePhase::Done;
+        if (a.reason==0 && !a.armed && now()-sent<=.1) {
+          stop_ack=port.stop_confirmed=true;
+          fault_ack_ms=a.ms;fault_stop_acked_at=now();
+          fault_stable=0;fault_have_sample=false;
+          wire=WirePhase::FaultSettling;
         }
         return;
       }
@@ -197,7 +215,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         if (!arm) {
           port.sequence=a.last_seq;
-          if (neutral) {
+          if (sync_guard) {
             // Establish the first odometry baseline only after STOP ACK.
             odom=Odometry(odom_cfg);
             neutral_ready_samples=0;
@@ -235,11 +253,40 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
     Telemetry t{};std::string status;
-    if (!parse(line,t,status)) return;
-    if (neutral && wire==WirePhase::Sync) {
+    if (!parse(line,t,status)) {
+      if (wire==WirePhase::FaultSettling && line.compare(0,4,"TEL,")==0)
+        fault_stable=0;
+      return;
+    }
+    if (wire==WirePhase::FaultSettling) {
+      // Independent raw post-STOP evidence: do not clear a faulted odometer
+      // or call the controller, and never convert a FAULT to success.
+      if (now()-fault_stop_acked_at>2) return;
+      if (!newer(t.enc_ms,fault_ack_ms)||!newer(t.read_start_ms,fault_ack_ms)) return;
+      if (fault_have_sample && (!newer(t.sequence,fault_last.sequence)||
+          !newer(t.enc_sequence,fault_last.enc_sequence)||
+          !newer(t.imu_sequence,fault_last.imu_sequence)||
+          !newer(t.enc_ms,fault_last.enc_ms)||!newer(t.imu_ms,fault_last.imu_ms))) return;
+      if (fault_have_sample && (t.enc_ms-fault_last.enc_ms>100 ||
+                               t.imu_ms-fault_last.imu_ms>100)) fault_stable=0;
+      fault_last=t;fault_have_sample=true;
+      const bool healthy=t.protocol_version==2 && (t.flags&3)==3 &&
+        t.system_status==5 && t.system_error==0 &&
+        t.tx_ms-t.enc_ms<=100 && t.tx_ms-t.imu_ms<=100 &&
+        t.imu_ms==t.read_end_ms && t.read_end_ms-t.read_start_ms<=100 &&
+        (t.enc_ms-t.imu_ms<=50||t.imu_ms-t.enc_ms<=50);
+      const bool stopped=healthy && std::isfinite(t.speed) &&
+        std::abs(t.speed)<=.01 && std::isfinite(t.gyro_dps) &&
+        std::abs(t.gyro_dps*pi/180)<=.1 && t.servo_deg==75 && t.pwm==0;
+      fault_stable=stopped?fault_stable+1:0;
+      events<<now()<<",fault_stop_sample,"<<t.sequence<<','<<stopped<<'\n';events.flush();
+      if (fault_stable>=3) {stationary=true;wire=WirePhase::Done;}
+      return;
+    }
+    if (sync_guard && wire==WirePhase::Sync) {
       ++neutral_pre_sync_ignored;return;
     }
-    if (neutral && wire==WirePhase::WaitHealthy && !after(t)) {
+    if (sync_guard && wire==WirePhase::WaitHealthy && !after(t)) {
       ++neutral_pre_gate_ignored;return;
     }
     if (t.protocol_version!=2 || (t.flags&3)!=3 ||
@@ -253,7 +300,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     // During post-ARM acquisition, reject stale pre-ACK samples from
     // odometry only after the raw health/speed checks above.
-    if (neutral && wire==WirePhase::PostArm && !after(t)) {
+    if (sync_guard && wire==WirePhase::PostArm && !after(t)) {
       ++neutral_pre_gate_ignored;return;
     }
     // Check physical output even for duplicate samples before odometry.
@@ -285,7 +332,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
-      if (neutral && ++neutral_ready_samples<3) return;
+      if (sync_guard && neutral_ready_samples<3) {
+        ++neutral_ready_samples;
+        if (neutral_ready_samples<3) return;
+        if (rehearsal) {
+          events<<now()<<",operator_ready,0\n";events.flush();
+          std::cerr<<"PTY bench rehearsal ready: press r to ARM, q to abort.\n";
+        }
+      }
+      if (rehearsal && !operator_start) return;
+      if (operator_stop || interrupted) {fail("operator_abort");return;}
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
       if (neutral_only_test) {
@@ -411,8 +467,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (fault_stop_attempts>=2) break;
         ++fault_stop_attempts;emit("STOP",0,75);
       }
-      if (wire!=WirePhase::FaultAck) {
-        if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
+      if (wire==WirePhase::FaultSettling && now()-fault_stop_acked_at>2) break;
+      if (!faulting()) {
+        check_operator();
+        if (operator_stop) fail("operator_abort");
+        else if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
         else if (neutral && wire==WirePhase::Sync && now()-sent>.1 &&
                  sync_attempts<3) {
           ++sync_attempts;emit("STOP",0,75);
@@ -435,7 +494,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           if (c=='\n') {
             const bool valid=!overflow;
             std::string frame;frame.swap(buffer);overflow=false;
-            if (interrupted && wire!=WirePhase::FaultAck)
+            check_operator();
+            if (!faulting() && operator_stop) fail("operator_abort");
+            else if (interrupted && !faulting())
               fail("pty_test_timeout_or_interrupt");
             if (valid) consume(frame);
           } else if (c!='\r' && !overflow) {
@@ -445,6 +506,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
       }
       if (wire!=WirePhase::Active) continue;
+      check_operator();
+      if (operator_stop) {fail("operator_abort");continue;}
       if (interrupted || now()>o.duration) {
         fail("pty_test_timeout_or_interrupt");continue;
       }
@@ -519,6 +582,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         const auto command=flow.proposal().command;
         // Include the preceding feedback/learning and all proposal work.
         // Reserve the existing 20 ms serial write window, not only solve time.
+        check_operator();
+        if (operator_stop) {fail("operator_abort");continue;}
         const double ready=now();
         max_compute_ms=std::max(max_compute_ms,(ready-selected_arrival)*1000);
         if (interrupted || ready>=o.duration ||
@@ -545,6 +610,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   summary<<"test_only=1\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
          <<"\nlogged_transitions="<<logged_transitions
+         <<"\nbench_rehearsal="<<rehearsal
+         <<"\noperator_start="<<operator_start
+         <<"\nfault_stop_stationary_samples="<<fault_stable
          <<"\nfault_stop_attempts="<<fault_stop_attempts
          <<"\ntracking_max_abs_slot_error_ms="<<max_abs_slot_error_ms
          <<"\nneutral_preflight="<<neutral
