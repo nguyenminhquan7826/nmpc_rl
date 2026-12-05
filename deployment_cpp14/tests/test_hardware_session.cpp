@@ -28,6 +28,20 @@ int main(int argc, char **argv) {
     assert(s.critic_updates() ==
            ((mode == Mode::CriticAdapt || mode == Mode::FullAdapt) ? 1U : 0U));
   }
+  {
+    auto tracking = c;
+    tracking["state_lower"][0] = .05;
+    HardwareSession s(m, tracking, path, Mode::CriticAdapt, 0);
+    Pose p;
+    bool rejected = false;
+    try { s.propose(p); } catch (...) { rejected = true; }
+    assert(rejected && s.critic_updates() == 0);
+    p.vx = .1;
+    auto step = s.propose(p);
+    assert(step.state[0] == .1 && step.q.size() == 6);
+    s.cancel();
+    assert(s.critic_updates() == 0);
+  }
   bool fail = false;
   try {
     auto bad = c;

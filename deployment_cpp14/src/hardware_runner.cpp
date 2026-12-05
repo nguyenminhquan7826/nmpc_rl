@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstring>
 #include <deque>
@@ -263,7 +264,15 @@ int main(int argc, char **argv) {
     chế độ điều khiển
     seed cho bộ sinh số ngẫu nhiên
     */
+    const double tracking_min = config.at("state_lower").at(0);
+    const bool tracking_only = tracking_min > 0;
+    // Fail before opening serial or creating outputs. START/STOP handoff is
+    // not implemented yet; a tracking-only NMPC must not command standstill.
+    ensure(!o.drive || !tracking_only,
+           "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(model, config, path, modes.at(o.mode), o.seed);
+    const double measured_speed_limit = scalar(config, "max_speed");
+    const double tracking_max = config.at("state_upper").at(0);
     // tính toán thời gian và chi phí tính toán của các phần => đánh giá được đáp ứng thời gian thực không
     const double timeout = scalar(config, "state_timeout_ms") * .001,
                  budget = scalar(config, "solve_budget_ms"),
@@ -366,6 +375,9 @@ int main(int argc, char **argv) {
     std::uint32_t expected = 0, last_imu = 0, ack_ms = 0;
     std::size_t step = 0, valid = 0, rejected = 0;
     bool have = false, have_step = false;
+    bool tracking_entered = false;
+    std::size_t below_tracking_samples = 0;
+    double measured_speed_max_abs = 0;
     Telemetry latest{};
     Pose pose;
     struct Sample {
@@ -498,6 +510,21 @@ int main(int argc, char **argv) {
         stop("TEL2_required");
         return;
       }
+      // Check every CRC-valid TEL2 before odometry filtering, duplicate
+      // rejection, ACK gating or the slower control scheduler. A suspect
+      // overspeed sample is fail-closed, not silently discarded.
+      measured_speed_max_abs = std::max(measured_speed_max_abs, std::abs(p.speed));
+      if (std::abs(p.speed) > measured_speed_limit) {
+        event("speed_guard", p.sequence, "overspeed_" + std::to_string(p.speed));
+        stop("measured_overspeed");
+        return;
+      }
+      if (tracking_only && tracking_entered &&
+          (p.speed < tracking_min || p.speed > tracking_max)) {
+        event("speed_guard", p.sequence, "outside_tracking_" + std::to_string(p.speed));
+        stop("tracking_speed_outside_domain");
+        return;
+      }
       bool accepted = odom.update(p, status);
       const auto &s = odom.pose();
       states << seconds(origin) << ',' << p.sequence << ',' << p.tx_ms << ','
@@ -524,6 +551,14 @@ int main(int argc, char **argv) {
       have = true;
       valid++;
       last_host = Clock::now();
+      if (tracking_only && !tracking_entered) {
+        if (p.speed >= tracking_min && p.speed <= tracking_max) {
+          tracking_entered = true;
+          event("tracking_gate", p.sequence, "entered");
+        } else {
+          ++below_tracking_samples;
+        }
+      }
       if (o.drive) {
         drive_samples.push_back({p, s, last_host});
         while (drive_samples.size() > 8) drive_samples.pop_front();
@@ -549,7 +584,7 @@ int main(int argc, char **argv) {
         stop(have ? "telemetry_timeout" : "no_healthy_telemetry");
         return;
       }
-      if (!have)
+      if (!have || (tracking_only && !tracking_entered))
         return;
       // Check even while waiting for RUN ACK, not just when feedback arrives.
       if (o.drive && have_step && Clock::now() > drive_next + drive_grace) {
@@ -902,6 +937,10 @@ int main(int argc, char **argv) {
         reason = "no_healthy_telemetry";
         exit_code = 2;
       }
+      if (tracking_only && !tracking_entered && reason == "completed") {
+        reason = "tracking_not_started";
+        exit_code = 2;
+      }
       if (o.drive && reason == "completed") {
         if (active_started())
           reason = "duration_completed";
@@ -992,6 +1031,11 @@ int main(int argc, char **argv) {
             << "\nactor_updates=" << session.actor_updates()
             << "\ncritic_updates=" << session.critic_updates()
             << "\nvy_assumed_zero=1\nkalman_used=0\n"
+            << "measured_speed_limit_mps=" << measured_speed_limit
+            << "\nmeasured_speed_max_abs_mps=" << measured_speed_max_abs
+            << "\ntracking_gate_enabled=" << tracking_only
+            << "\ntracking_gate_entered=" << tracking_entered
+            << "\nbelow_tracking_samples=" << below_tracking_samples << '\n'
             << "scheduler=" << (o.drive ? "host_periodic_drive" :
                                  live_shadow ? "host_periodic_shadow" : "imu_sample_gated")
             << '\n';

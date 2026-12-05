@@ -10,6 +10,9 @@ def settings(c,route,learning):
  with route.open(encoding='utf-8-sig',newline='') as f:rows=list(csv.DictReader(f))
  if len(rows)<2:raise ValueError('Route requires two rows')
  speed=[float(r['vx_ref_mps']) for r in rows];progress=[float(r['s_m']) for r in rows]
+ vx_min=float(c.get('tracking_vx_min',0))
+ if not (math.isfinite(vx_min) and 0<=vx_min<=c['min_reference_speed'] and vx_min<c['max_speed']):
+  raise ValueError('Invalid tracking_vx_min')
  if not all(math.isfinite(x) for x in speed+progress):raise ValueError('Nonfinite route')
  if not all(c['min_reference_speed']<=v<=c['max_speed'] for v in speed):raise ValueError('Route speed outside hardware range; no automatic rescaling')
  if not all(b>a for a,b in zip(progress,progress[1:])):raise ValueError('Nonmonotonic route progress')
@@ -32,7 +35,7 @@ def settings(c,route,learning):
  q=learning['Qe_fixed'];r=learning['Re_fixed']
  if len(q)!=6 or len(r)!=2 or not all(math.isfinite(float(v)) and float(v)>0 for v in q+r):raise ValueError('Invalid reward weights')
  return dict(N=[c['N']],Ts=[c['Ts']],sqp_max_iter=[c['sqp_max_iter']],model=p,
- state_lower=[0,-math.inf,-math.inf,-c['yaw_rate_limit'],-math.inf,-math.inf],state_upper=[c['max_speed'],math.inf,math.inf,c['yaw_rate_limit'],math.inf,math.inf],
+ state_lower=[vx_min,-math.inf,-math.inf,-c['yaw_rate_limit'],-math.inf,-math.inf],state_upper=[c['max_speed'],math.inf,math.inf,c['yaw_rate_limit'],math.inf,math.inf],
  input_lower=[c['acceleration_lower'],-limit],input_upper=[c['acceleration_upper'],limit],du_lower=c['du_lower'],du_upper=c['du_upper'],beta_max=[c['beta_max']],vy_abs_max=[c['vy_abs_max']],
  max_speed=[c['max_speed']],max_steering=[limit],servo_sign=[c['servo_sign']],task_q=q,task_r=r,feature_length=[progress[-1]-progress[0]],min_reference_speed=[c['min_reference_speed']],state_timeout_ms=[c['state_timeout_ms']],solve_budget_ms=[c['solve_budget_ms']],ack_timeout_ms=[c['ack_timeout_ms']])
 

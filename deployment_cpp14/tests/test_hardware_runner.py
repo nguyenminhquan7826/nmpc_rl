@@ -13,9 +13,61 @@ def setup(folder):
  (folder/'route.csv').write_text('index,s_m,t_ref_s,vx_ref_mps,vy_ref_mps,psi_ref_rad,r_ref_radps,X_ref_m,Y_ref_m,kappa_1_per_m\n'+''.join(f'{i},{i*.01},{i*.1},0.1,0,0,0,{i*.01},0,0\n' for i in range(201)))
  return ['--model',str(folder/'model'),'--settings',str(folder/'settings'),'--reference',str(folder/'route.csv'),'--output',str(folder/'out')]
 def wire(p):return (p+f',{binascii.crc_hqx(p.encode(),0xffff):04X}\r\n').encode()
-def tel(seq,ms,error=0):
- return wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,0,75,0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,{error}')
+def tel(seq,ms,error=0,speed=0):
+ return wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},75,0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,{error}')
 class Tests(unittest.TestCase):
+ def tracking_setup(self,p):
+  args=setup(p)
+  path=p/'settings'
+  lines=path.read_text().splitlines()
+  for i,line in enumerate(lines):
+   parts=line.split()
+   if parts[0]=='state_lower':
+    parts[2]='0.05';lines[i]=' '.join(parts)
+  path.write_text('\n'.join(lines)+'\n')
+  return args
+ def test_raw_overspeed_even_on_duplicate_packet(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   (p/'raw.log').write_bytes(tel(1,1000)+tel(1,1000,speed=.1922))
+   r=subprocess.run([str(EXE),*args,'--input',str(p/'raw.log')],capture_output=True,text=True)
+   self.assertEqual(r.returncode,2,r.stdout+r.stderr)
+   self.assertIn('reason=measured_overspeed',(p/'out/summary.txt').read_text())
+   self.assertIn('speed_guard',(p/'out/events.csv').read_text())
+   self.assertEqual((p/'out/tx.log').read_bytes(),b'')
+ def test_tracking_gate_wait_enter_and_fault(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=self.tracking_setup(p)
+   (p/'raw.log').write_bytes(b''.join(tel(i+1,1000+80*i,speed=v)
+       for i,v in enumerate([0,.03,.1,.1,.04])))
+   r=subprocess.run([str(EXE),*args,'--input',str(p/'raw.log'),'--mode','critic_adapt'],capture_output=True,text=True)
+   self.assertEqual(r.returncode,2,r.stdout+r.stderr)
+   summary=(p/'out/summary.txt').read_text()
+   self.assertIn('reason=tracking_speed_outside_domain',summary)
+   self.assertIn('tracking_gate_entered=1',summary)
+   self.assertIn('below_tracking_samples=2',summary)
+   self.assertIn('actor_updates=0',summary);self.assertIn('critic_updates=0',summary)
+   rows=list(csv.DictReader((p/'out/control.csv').read_text().splitlines()))
+   self.assertTrue(rows)
+   self.assertTrue(all(.05<=float(row['vx'])<=.15 for row in rows))
+   self.assertEqual((p/'out/tx.log').read_bytes(),b'')
+ def test_tracking_standstill_does_not_solve(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=self.tracking_setup(p)
+   (p/'raw.log').write_bytes(b''.join(tel(i+1,1000+40*i) for i in range(10)))
+   r=subprocess.run([str(EXE),*args,'--input',str(p/'raw.log')],capture_output=True,text=True)
+   self.assertEqual(r.returncode,2,r.stdout+r.stderr)
+   self.assertIn('reason=tracking_not_started',(p/'out/summary.txt').read_text())
+   self.assertIn('control_steps=0',(p/'out/summary.txt').read_text())
+   self.assertEqual((p/'out/tx.log').read_bytes(),b'')
+ def test_tracking_drive_rejected_before_serial_open(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=self.tracking_setup(p)
+   r=subprocess.run([str(EXE),*args,'--drive','--x0','0','--y0','0','--yaw0-deg','0',
+       '--device',str(p/'nonexistent')],capture_output=True,text=True)
+   self.assertNotEqual(r.returncode,0)
+   self.assertIn('Tracking-only profile is shadow/replay only',r.stderr)
+   self.assertFalse((p/'out').exists())
  def test_native_shorthand_replay_and_profile(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);setup(p)

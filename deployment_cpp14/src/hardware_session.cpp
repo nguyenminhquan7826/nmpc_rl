@@ -29,9 +29,12 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   ensure(config_.at("state_lower").size() == 6 &&
              config_.at("state_upper").size() == 6,
          "Invalid state bound shape");
-  ensure(config_.at("state_lower")[0] == 0 &&
+  const double vx_min = config_.at("state_lower")[0];
+  ensure(std::isfinite(vx_min) && vx_min >= 0 &&
+             vx_min <= scalar(c, "min_reference_speed") &&
+             vx_min < config_.at("state_upper")[0] &&
              config_.at("state_upper")[0] <= limits_.max_speed,
-         "Hardware requires forward-only vx bounds including standstill");
+         "Invalid forward-only hardware tracking speed bounds");
   hardware_command(0, drag_, 0, ts_, drag_, limits_);
   field(c, "task_q", 6);
   field(c, "task_r", 2);
@@ -60,6 +63,11 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
 HardwareStep HardwareSession::propose(const Pose &p) {
   ensure(!proposed_, "Previous real proposal unresolved");
   auto x = state(p);
+  // A positive minimum is a tracking-only domain, never a standstill model.
+  if (config_.at("state_lower")[0] > 0)
+    ensure(p.vx >= config_.at("state_lower")[0] &&
+               p.vx <= config_.at("state_upper")[0],
+           "Pose outside tracking speed domain");
   using Clock = std::chrono::steady_clock;
   auto begin_reference = Clock::now();
   auto ref = tracker_.get(p.x, p.y, ts_, n_);
@@ -142,6 +150,9 @@ HardwareStep HardwareSession::propose(const Pose &p) {
           change > config_.at("du_upper")[j] + 1e-5)
         step_.command.clipped = true;
     }
+    if (config_.at("state_lower")[0] > 0 &&
+        step_.command.speed < config_.at("state_lower")[0] - 1e-5)
+      step_.command.clipped = true;
     step_.command_mapping_ms = ms(begin_mapping, Clock::now());
   }
   return step_;
