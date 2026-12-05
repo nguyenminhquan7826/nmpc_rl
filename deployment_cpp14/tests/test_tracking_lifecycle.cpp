@@ -1,4 +1,5 @@
 #include "tracking_lifecycle.hpp"
+#include "tracking_slots.hpp"
 #include <cassert>
 #include <iostream>
 using namespace deployment;
@@ -19,6 +20,24 @@ static Ack ack(unsigned seq, unsigned ms, bool armed = true) {
   return a;
 }
 int main() {
+  {
+    TrackingSlots s(.08);
+    s.begin(tel(1,1000,.08),1);
+    assert(s.admit(1.0)&&s.mark_sent(1.005));
+    assert(s.classify(tel(2,1040,.08),1.04)==TrackingSlots::Sample::Early);
+    assert(s.classify(tel(3,1080,.08),1.08)==TrackingSlots::Sample::Eligible);
+    s.advance(tel(3,1080,.08),1.08);
+    assert(s.index()==1&&s.admit(1.08)&&s.mark_sent(1.085));
+    assert(s.classify(tel(4,1200,.08),1.12)==TrackingSlots::Sample::Invalid);
+    assert(s.expired(1.186));
+    // A late proposal never shifts the epoch or sends a catch-up RUN.
+    TrackingSlots late(.08);late.begin(tel(1,1000,.08),2);
+    assert(!late.mark_sent(2.081)&&late.expired(2.081));
+    TrackingSlots skew(.08);skew.begin(tel(1,1000,.08),3);
+    assert(skew.mark_sent(3.005));
+    auto t=tel(2,1080,.08);t.enc_ms=1040;
+    assert(skew.classify(t,3.08)==TrackingSlots::Sample::Early);
+  }
   TrackingLifecycle l;
   assert(l.begin_after_arm(tel(1, 1000, 0), 0));
   assert(l.phase() == TrackingPhase::Start);

@@ -118,11 +118,14 @@ public:
     if (phase()!=TrackingPhase::Tracking ||
         transaction_!=Transaction::AwaitFeedback) return true;
     const double interval=(p.imu_ms-proposal_imu_ms_)*.001;
+    const double encoder_interval=(p.enc_ms-proposal_enc_ms_)*.001;
     const double tolerance=std::min(.015,ts_*.2);
-    if (interval>ts_+tolerance+1e-9) {
+    if (interval>ts_+tolerance+1e-9 ||
+        encoder_interval>ts_+tolerance+1e-9) {
       fault("tracking_feedback_interval"); return false;
     }
     if (interval+1e-9<ts_-tolerance ||
+        encoder_interval+1e-9<ts_-tolerance ||
         !newer(p.enc_ms,ack_ms_) || !newer(p.read_start_ms,ack_ms_) ||
         !newer(p.enc_ms,proposal_enc_ms_)) return false;
     try {

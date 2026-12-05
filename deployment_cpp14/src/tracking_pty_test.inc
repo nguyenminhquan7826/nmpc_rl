@@ -37,6 +37,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::signal(SIGINT,signal_handler);
   std::signal(SIGTERM,signal_handler);
   TrackingFlow flow(session);
+  TrackingSlots slots(session.period());
   Config odom_cfg;
   odom_cfg.gyro_sign=1;
   const auto &initial=path.rows().front().state;
@@ -51,7 +52,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   WirePhase wire=WirePhase::Sync;
   double sent=0, last_sample=0, next_send=0;
   std::uint32_t expected=0, gate_ack_ms=0;
-  std::size_t startup_runs=0, tracking_runs=0;
+  std::size_t startup_runs=0, tracking_runs=0, intermediate_samples=0,
+              missed_slots=0;
+  double max_slot_late_ms=0, max_proposal_ms=0;
   bool stop_ack=false, stationary=false;
   std::string reason="completed", buffer;
   bool overflow=false;
@@ -116,7 +119,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     last_sample=now();
     const auto &pose=odom.pose();
     if (wire==WirePhase::WaitHealthy && after(t)) {
-      if (!aligned(pose)||pose.vx>.02||std::abs(pose.r)>.1||t.servo_deg!=75) {
+      if (!aligned(pose)||pose.vx>.02||std::abs(pose.r)>.1||
+          t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
       emit("ARM",0,75);wire=WirePhase::ArmAck;
@@ -125,12 +129,29 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       wire=WirePhase::Active;next_send=now();
     } else if (wire==WirePhase::Active) {
       const auto phase_before=flow.phase();
-      flow.feedback(t,pose,now(),tracking_runs>=2);
+      const auto arrival=now();
+      const auto before_transitions=flow.transitions();
+      if (phase_before==TrackingPhase::Tracking && slots.active()) {
+        // Safety checks still apply to intermediate samples. A sample at
+        // a missed slot cannot update the critic or restart the epoch.
+        if (t.speed<.05) {fail("tracking_speed_outside_domain");return;}
+        const auto selected=slots.classify(t,arrival);
+        if (selected==TrackingSlots::Sample::Invalid) {
+          ++missed_slots;fail("tracking_slot_sample_invalid");return;
+        }
+        if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
+      }
+      flow.feedback(t,pose,arrival,tracking_runs>=2);
+      if (flow.transitions()!=before_transitions) {
+        slots.advance(t,arrival);
+        max_slot_late_ms=std::max(max_slot_late_ms,slots.lateness(arrival)*1000);
+        events<<arrival<<",tracking_feedback_slot,"<<slots.index()<<'\n';events.flush();
+      }
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());return;}
       if (phase_before==TrackingPhase::Start && flow.phase()==TrackingPhase::Tracking) {
         if (!aligned(pose)) {fail("pty_handoff_alignment");return;}
         events<<now()<<",tracking_entered,"<<t.sequence<<'\n';events.flush();
-        next_send=now();
+        slots.begin(t,arrival);
       }
       if (flow.phase()==TrackingPhase::Stopped) {
         stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
@@ -161,8 +182,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         for (ssize_t i=0;i<n && wire!=WirePhase::Done;++i) {
           const char c=data[i];
           if (c=='\n') {
-            if (!overflow) consume(buffer);
-            buffer.clear();overflow=false;
+            const bool valid=!overflow;
+            std::string frame;frame.swap(buffer);overflow=false;
+            if (valid) consume(frame);
           } else if (c!='\r' && !overflow) {
             if (buffer.size()<512) buffer+=c;
             else {buffer.clear();overflow=true;}
@@ -177,18 +199,24 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (!flow.stop_sent(seq,now())) {fail("pty_stop_rejected");continue;}
         emit("STOP",0,75);continue;
       }
-      if (now()+1e-9<next_send) continue;
-      if (flow.phase()==TrackingPhase::Start &&
+      if (flow.phase()==TrackingPhase::Tracking && slots.expired(now())) {
+        ++missed_slots;fail("tracking_slot_deadline");continue;
+      }
+      if (flow.phase()==TrackingPhase::Start && now()+1e-9>=next_send &&
           flow.startup_sent(port.sequence+1,now())) {
         emit("RUN",flow.startup_request(),75);
         ++startup_runs;next_send=now()+session.period();
-      } else if (flow.phase()==TrackingPhase::Tracking && flow.propose(now())) {
+      } else if (flow.phase()==TrackingPhase::Tracking && slots.admit(now())) {
+        const auto begin=now();
+        if (!flow.propose(begin)) continue;
+        max_proposal_ms=std::max(max_proposal_ms,(now()-begin)*1000);
         const auto command=flow.proposal().command;
-        if (!flow.tracking_sent(port.sequence+1,now())) {
-          fail("pty_tracking_send_rejected");continue;
+        if (!slots.mark_sent(now()) || !flow.tracking_sent(port.sequence+1,now())) {
+          ++missed_slots;fail("pty_tracking_send_rejected");continue;
         }
+        events<<begin<<",tracking_proposal_slot,"<<slots.index()<<'\n';events.flush();
         emit("RUN",command.speed,command.servo);
-        ++tracking_runs;next_send=now()+session.period();
+        ++tracking_runs;
       }
       if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
     }
@@ -202,6 +230,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   summary<<"test_only=1\nreason="<<reason
          <<"\nstartup_runs="<<startup_runs<<"\ntracking_runs="<<tracking_runs
          <<"\ntracking_transitions="<<flow.transitions()
+         <<"\ntracking_intermediate_samples="<<intermediate_samples
+         <<"\ntracking_missed_slots="<<missed_slots
+         <<"\ntracking_max_slot_late_ms="<<max_slot_late_ms
+         <<"\ntracking_max_proposal_ms="<<max_proposal_ms
          <<"\nactor_updates="<<session.actor_updates()
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';

@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "tracking_flow.hpp"
+#include "tracking_slots.hpp"
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif

@@ -98,7 +98,7 @@ public:
     if (phase_ != TrackingPhase::Idle || !clock(now)) return false;
     if (!check_sample(p)) return false;
     if (p.speed > .02 || std::abs(p.gyro_dps * pi / 180) > .1 ||
-        p.servo_deg != 75) {
+        p.servo_deg != 75 || p.pwm != 0) {
       fault("arm_not_stationary");
       return false;
     }
@@ -177,7 +177,7 @@ public:
     } else {
       const bool stationary = p.speed <= .01 &&
                               std::abs(p.gyro_dps * pi / 180) <= .1 &&
-                              p.servo_deg == 75;
+                              p.servo_deg == 75 && p.pwm == 0;
       stable_ = stationary ? stable_ + 1 : 0;
       // Valid post-ACK samples maintain liveness, but STOP has a 2 s cap.
       acked_ = now;

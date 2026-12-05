@@ -15,9 +15,10 @@ class TrackingPTY(unittest.TestCase):
      '--tracking-pty-test','--duration','6','--mode',mode],
      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
    actions=[]; runs=0; ms=1000; seq=0; buf=b''; scheduled=[]
-   def send_sample(speed,servo=75):
-    nonlocal seq,ms
-    seq+=1;ms+=80
+   last_sample_host=0
+   def send_sample(speed,servo=75,delta=80):
+    nonlocal seq,ms,last_sample_host
+    seq+=1;ms+=delta;last_sample_host=time.monotonic()
     # Synthetic speed and zero ticks: protocol test, not vehicle dynamics.
     os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
@@ -26,9 +27,9 @@ class TrackingPTY(unittest.TestCase):
     while proc.poll() is None and time.monotonic()-start<8:
      now=time.monotonic()
      for item in scheduled[:]:
-      due,speed,servo=item
+      due,speed,servo,delta=item
       if now>=due:
-       send_sample(speed,servo);scheduled.remove(item)
+       send_sample(speed,servo,delta);scheduled.remove(item)
      try: buf+=os.read(master,4096)
      except (BlockingIOError,OSError): pass
      while b'\n' in buf:
@@ -40,18 +41,28 @@ class TrackingPTY(unittest.TestCase):
       speed=float(fields[4]);servo=int(fields[5])
       if action=='RUN': runs+=1
       if fault=='missing_ack' and action=='RUN' and runs==11:
+       # No selected feedback; keep telemetry alive long enough for ACK timeout.
+       scheduled.append((last_sample_host+.04,speed,servo,40))
        continue
       armed=int(action!='STOP')
       os.write(master,wire(f'ACK,1,{req},{armed},0,{ms+2},{req}'))
       if action=='STOP':
        scheduled.clear()
        for i in range(3 if runs else 1):
-        scheduled.append((now+.025+.035*i,0,75))
+        scheduled.append((now+.025+.035*i,0,75,40))
       elif action=='ARM':
-       scheduled.append((now+.025,0,75))
+       scheduled.append((now+.025,0,75,40))
       elif action=='RUN':
-       if fault=='overspeed' and runs==11: speed=.1922
-       scheduled.append((now+(.035 if runs<=10 else .075),speed,servo))
+       if runs<=10:
+        scheduled.append((now+.035,speed,servo,80))
+       else:
+        base=last_sample_host
+        if fault=='overspeed' and runs==11: speed=.1922
+        scheduled.append((base+.04,speed,servo,40))
+        if fault=='missed_slot' and runs==11:
+         scheduled.append((base+.12,speed,servo,80))
+        else:
+         scheduled.append((base+.08,speed,servo,40))
      time.sleep(.001)
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
@@ -59,7 +70,11 @@ class TrackingPTY(unittest.TestCase):
     self.assertEqual(actions[-1],'STOP')
     if fault:
      self.assertEqual(proc.returncode,2,out+err+str(summary))
-     self.assertEqual(summary['reason'], 'tracking_ack_timeout' if fault=='missing_ack' else 'pty_telemetry_safety')
+     expected={'missing_ack':'tracking_ack_timeout','overspeed':'pty_telemetry_safety',
+               'missed_slot':'tracking_slot_deadline'}[fault]
+     self.assertEqual(summary['reason'],expected)
+     self.assertEqual(summary['tracking_runs'],'1')
+     self.assertEqual(summary['stop_ack'],'1')
      self.assertEqual(summary['tracking_transitions'],'0')
      self.assertEqual(summary['critic_updates'],'0')
      self.assertEqual(summary['actor_updates'],'0')
@@ -68,6 +83,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['startup_runs'],'10')
      self.assertEqual(summary['tracking_transitions'],'2')
      self.assertEqual(summary['tracking_runs'],'2')
+     self.assertEqual(summary['tracking_intermediate_samples'],'2')
+     self.assertEqual(summary['tracking_missed_slots'],'0')
      self.assertEqual(summary['stationary_confirmed'],'1')
      self.assertEqual(summary['stop_ack'],'1')
      self.assertEqual(int(summary['critic_updates']),2 if mode in ('critic_adapt','full_adapt') else 0)
@@ -79,7 +96,7 @@ class TrackingPTY(unittest.TestCase):
   for mode in ['fixed','actor_adapt','critic_adapt','full_adapt']:
    with self.subTest(mode=mode):self.run_case(mode)
  def test_missing_ack_and_overspeed(self):
-  for fault in ['missing_ack','overspeed']:
+  for fault in ['missing_ack','overspeed','missed_slot']:
    with self.subTest(fault=fault):self.run_case('full_adapt',fault)
  def test_non_pty_rejected(self):
   with tempfile.TemporaryDirectory() as d:
