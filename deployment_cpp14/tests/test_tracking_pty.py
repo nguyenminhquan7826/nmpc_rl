@@ -138,7 +138,7 @@ class TrackingPTY(unittest.TestCase):
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
-   steps=8 if hil or rehearsal else 32
+   steps=10 if rehearsal else 8 if hil else 32
    keys=pty.openpty() if rehearsal else None
    key_sent=False
    transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
@@ -259,6 +259,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['odometry_status'],'none')
     else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),5 if rehearsal else 25)
     if rehearsal:
+     self.assertEqual(summary['requested_tracking_steps'],'10')
      self.assertEqual(summary['bench_rehearsal'],'1')
      self.assertEqual(summary['operator_start'],'1')
      self.assertEqual(summary['bench_stop_count_samples'],'3')
@@ -297,7 +298,9 @@ class TrackingPTY(unittest.TestCase):
        ['--device','/dev/null','--confirm-raised-wheels-servo-off-cutoff-ready'],
        ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--mode','full_adapt'],
        ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--drive'],
-       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--tracking-bench-steps','3']]:
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--tracking-bench-steps','11'],
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--tracking-bench-steps','0'],
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--tracking-bench-steps','2.5']]:
     r=subprocess.run(common+extra,capture_output=True,text=True)
     self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
     self.assertFalse((p/'out').exists())

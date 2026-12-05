@@ -755,6 +755,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   summary<<"test_only=1\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
          <<"\nlogged_transitions="<<logged_transitions
+         <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nraised_wheel_bench="<<bench
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count

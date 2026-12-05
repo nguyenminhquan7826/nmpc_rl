@@ -235,7 +235,7 @@ Options options(int argc, char **argv) {
       else if (a == "--start-timeout")
         o.start_timeout = n;
       else if (a == "--tracking-bench-steps") {
-        ensure(n>=1 && n<=2 && std::floor(n)==n,"Bench permits only 1 or 2 tracking steps");
+        ensure(n>=1 && n<=10 && std::floor(n)==n,"Bench permits only 1-10 tracking steps");
         o.tracking_pty_steps=static_cast<unsigned>(n);o.bench_steps_set=true;
       } else if (a == "--tracking-pty-steps") {
         ensure(n>=1 && n<=1000 && std::floor(n)==n,"Invalid PTY step count");
@@ -254,14 +254,14 @@ Options options(int argc, char **argv) {
   if(o.tracking_raised_bench)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
-           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&o.bench_steps_set&&o.tracking_pty_steps<=2&&
+           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&o.bench_steps_set&&o.tracking_pty_steps<=10&&
            o.duration<=10&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
            !o.model.empty()&&!o.settings.empty()&&!o.reference.empty()&&!o.output.empty(),
-           "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-2 bench steps and <=10s; no other transport");
+           "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-10 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
          (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
-          o.tracking_pty_steps<=8 && o.duration<=10),
-         "Bench rehearsal requires PTY, fixed mode, explicit pose, <=8 steps and <=10s");
+          o.tracking_pty_steps<=10 && o.duration<=10),
+         "Bench rehearsal requires PTY, fixed mode, explicit pose, <=10 steps and <=10s");
   ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
          "Select only one tracking test transport");
   ensure(!o.tracking_pty_steps_set || o.tracking_pty_test || o.tracking_neutral_preflight,
@@ -335,7 +335,7 @@ int main(int argc, char **argv) {
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
-                   "Requires explicit pose/inputs, --tracking-bench-steps 1 or 2, --duration <=10, /dev/ttyACM0. No floor driving.\n"
+                   "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
                    "Add --tracking-neutral-hil for virtual dynamics with real neutral ACKs.\n"
                    "Explicit model/settings/reference/output/device required. Motor and servo OFF.\n";
