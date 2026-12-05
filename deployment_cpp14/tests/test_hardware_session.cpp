@@ -76,6 +76,24 @@ int main(int argc, char **argv) {
     s.cancel();
     assert(s.critic_updates() == 0);
   }
+  {
+    auto tracking = c;
+    tracking["state_lower"][0] = .05;
+    HardwareSession s(m, tracking, path, Mode::CriticAdapt, 0);
+    Pose p;
+    p.vx = .08;
+    StartupHandoff handoff{.08,.075,75};
+    auto before = s.model();
+    s.initialize_tracking(p, handoff);
+    assert(s.model() == before && s.critic_updates() == 0);
+    bool rejected = false;
+    try { s.initialize_tracking(p, handoff); } catch (...) { rejected = true; }
+    assert(rejected);
+    auto proposal = s.propose(p);
+    assert(proposal.state[0] == .08 && proposal.q.size() == 6);
+    s.cancel();
+    assert(s.model() == before && s.critic_updates() == 0);
+  }
   bool fail = false;
   try {
     auto bad = c;

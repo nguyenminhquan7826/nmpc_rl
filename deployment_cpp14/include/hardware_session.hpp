@@ -5,6 +5,7 @@
 #include "reference_path.hpp"
 #include <memory>
 #include "tracking_retry.hpp"
+#include "tracking_lifecycle.hpp"
 namespace deployment {
 struct HardwareStep {
   std::vector<double> state, reference, error, observation, q, r, p, control,
@@ -31,11 +32,15 @@ class HardwareSession {
   int n_;
   double ts_, end_, drag_, solve_budget_ms_;
   bool tracking_retry_;
+  bool session_used_ = false, handoff_initialized_ = false;
   std::vector<double> state(const Pose &p) const;
 
 public:
   HardwareSession(const Numbers &model, const Numbers &settings,
                   const ReferencePath &path, Mode mode, unsigned seed);
+  // Initialize the first tracking solve from the last acknowledged startup
+  // request, rather than pretending the vehicle was already tracking.
+  void initialize_tracking(const Pose &p, const StartupHandoff &handoff);
   HardwareStep propose(const Pose &p);
   void accept();
   OnlineUpdate feedback(const Pose &p, bool terminal, bool truncated);

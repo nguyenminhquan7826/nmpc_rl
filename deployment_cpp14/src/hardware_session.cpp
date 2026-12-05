@@ -64,6 +64,30 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   solver_.reset(new FixedNmpc(config_, true));
   tracker_.reset();
 }
+void HardwareSession::initialize_tracking(const Pose &p,
+                                          const StartupHandoff &h) {
+  ensure(tracking_retry_ && !session_used_ && !handoff_initialized_ &&
+             !proposed_, "Tracking handoff requires a fresh tracking session");
+  state(p);
+  ensure(p.vx >= config_.at("state_lower")[0] &&
+             p.vx <= config_.at("state_upper")[0] &&
+             std::isfinite(h.vx_before) && h.vx_before >= 0 &&
+             h.vx_before <= limits_.max_speed &&
+             std::isfinite(h.request) &&
+             h.request >= config_.at("state_lower")[0] &&
+             h.request <= config_.at("state_upper")[0] && h.servo == 75,
+         "Invalid startup handoff");
+  std::vector<double> prev{(h.request - h.vx_before) / ts_ + drag_,
+                           wheel_angle(h.servo, limits_.servo_sign)};
+  for (int j = 0; j < 2; ++j)
+    ensure(prev[j] >= config_.at("input_lower")[j] &&
+               prev[j] <= config_.at("input_upper")[j],
+           "Startup handoff outside input limits");
+  previous_ = prev;
+  guess_.clear();
+  tracker_.reset();
+  handoff_initialized_ = true;
+}
 HardwareStep HardwareSession::propose(const Pose &p) {
   ensure(!proposed_, "Previous real proposal unresolved");
   auto x = state(p);
@@ -72,6 +96,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
     ensure(p.vx >= config_.at("state_lower")[0] &&
                p.vx <= config_.at("state_upper")[0],
            "Pose outside tracking speed domain");
+  session_used_ = true;
   using Clock = std::chrono::steady_clock;
   auto begin_reference = Clock::now();
   auto ref = tracker_.get(p.x, p.y, ts_, n_);
@@ -204,6 +229,10 @@ OnlineUpdate HardwareSession::feedback(const Pose &p, bool terminal,
                                        bool truncated) {
   ensure(proposed_ && accepted_, "No accepted command for real feedback");
   auto x = state(p);
+  if (tracking_retry_)
+    ensure(p.vx >= config_.at("state_lower")[0] &&
+               p.vx <= config_.at("state_upper")[0],
+           "Feedback outside tracking domain; cancel without learning");
   auto ref = tracker_.get(p.x, p.y, ts_, n_);
   auto next_error = state_error(x, section(ref.states, 0, 6));
   double reward = 0;
