@@ -82,22 +82,28 @@ class Bench {
       for (ssize_t i = 0; i < n; ++i) {
         char c = bytes[i];
         if (c == '\n') {
-          if (!discard) {
-            if (line.compare(0, 4, "ACK,") == 0) {
+          // Consume a complete frame BEFORE validating it. If a safety
+          // check throws, the next STOP ACK must not inherit its contents.
+          const bool valid_line = !discard;
+          std::string frame;
+          frame.swap(line);
+          discard = false;
+          if (valid_line) {
+            if (frame.compare(0, 4, "ACK,") == 0) {
               Ack a{};
-              if (parse_ack(line, a)) {
-                std::cout << line << '\n';
+              if (parse_ack(frame, a)) {
+                std::cout << frame << '\n';
                 if (out && a.seq == expected && Clock::now() <= deadline && !matched) {
                   *out = a;
                   matched = true;
                 }
               }
-            } else if (line.compare(0, 9, "UARTDIAG,") == 0) {
-              std::cout << line << '\n';
-            } else if (!shutdown && monitor && line.compare(0, 4, "TEL,") == 0) {
+            } else if (frame.compare(0, 9, "UARTDIAG,") == 0) {
+              std::cout << frame << '\n';
+            } else if (!shutdown && monitor && frame.compare(0, 4, "TEL,") == 0) {
               Telemetry t{};
               std::string status;
-              require(parse(line, t, status) && t.protocol_version == 2,
+              require(parse(frame, t, status) && t.protocol_version == 2,
                       "invalid TEL2");
               require(t.system_status == 5 && t.system_error == 0 &&
                       odom.update(t, status), "unhealthy telemetry");
@@ -135,8 +141,6 @@ class Bench {
               latest=t;
             }
           }
-          line.clear();
-          discard = false;
         } else if (c != '\r' && !discard) {
           if (line.size() < 512) line += c;
           else { line.clear(); discard = true; }
@@ -189,10 +193,19 @@ public:
   }
   void stop() {
     if (!owned || confirmed) return;
-    const Ack a = command("STOP", true);
-    require(a.reason == 0 && !a.armed, "STOP not confirmed");
-    confirmed = true;
-    std::cout << "final_stop_confirmed=1\n";
+    // Retry only the idempotent STOP, never an ARM or positive RUN.
+    for (int attempt=0; attempt<2; ++attempt) {
+      try {
+        const Ack a = command("STOP", true);
+        require(a.reason == 0 && !a.armed, "STOP not confirmed");
+        confirmed = true;
+        std::cout << "final_stop_confirmed=1\n";
+        return;
+      } catch (const std::runtime_error &) {
+        if (attempt == 1) throw;
+        std::cerr << "stop_ack_retry=1\n";
+      }
+    }
   }
   void run() {
     Ack sync{};

@@ -146,10 +146,11 @@ class Tests(unittest.TestCase):
                     self.assertAlmostEqual(float(stats['peak_abs_tel_speed_mps']),.1922)
                     if scenario=='no_latch':
                         self.assertIn('operator interrupted',err)
-                        self.assertNotIn('latch_detected=1',out)
+                        self.assertNotIn('latch_detected=1',out.splitlines())
                     self.assertEqual(actions[-1],'STOP')
                     self.assertIn('final_stop_confirmed=1',out)
                     if scenario=='latch':
+                        self.assertIn('latch_detected=1',out.splitlines())
                         self.assertEqual(actions[5:],['STOP','ARM','STOP'])
                         self.assertIn('result=PASS_OVERSPEED_LATCH',out)
                         self.assertIn('latch_persists_after_stop=1',out)

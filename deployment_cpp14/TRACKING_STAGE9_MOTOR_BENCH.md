@@ -24,3 +24,11 @@ cause overspeed; PASS does not verify the hardware overspeed latch.
 Inspect latch in CubeIDE if MCU rejects valid RUN with reason2.
 PTY checks normal, host speed/direction faults, no motion and MCU rejection.
 No PID gains or firmware changes.
+
+## STOP ACK regression fix
+Consume the completed telemetry line before validation so a thrown speed,
+direction or health guard cannot concatenate it with the next ACK. Both
+bench tools retry STOP at most once on shutdown, with the same 100 ms ACK
+window per attempt; no ARM or RUN retry. A missing STOP ACK remains a
+failure requiring the independent power cutoff. PTY checks first-try STOP
+ACK after guard exceptions and a deliberately lost first shutdown ACK.
