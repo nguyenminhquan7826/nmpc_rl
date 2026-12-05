@@ -7,6 +7,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   throw std::runtime_error("Tracking PTY test requires Linux");
 #else
   const bool neutral=o.tracking_neutral_preflight;
+  const bool hil=o.tracking_neutral_hil;
+  const bool neutral_only_test=neutral && !hil;
+  // HIL virtual plant is only a straight-route integration fixture.
+  if (hil) {
+    ensure(path.end()-path.start()>=1,"HIL requires a straight reference >=1m");
+    for (const auto &row:path.rows())
+      ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
+             "HIL requires straight reference at 0.1 m/s");
+  }
   const std::string prefix="/dev/pts/";
   if (!neutral) ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
          o.device.size()>prefix.size() &&
@@ -93,13 +102,36 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::size_t neutral_transitions=0;
   double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
+  Pose virtual_pose{};
+  std::uint32_t virtual_enc_ms=0, virtual_ack_ms=0;
+  double virtual_speed=0, candidate_speed=0;
+  int virtual_servo=75, candidate_servo=75;
+  bool virtual_have_ack=false;
+  const int virtual_servo_sign=integer(config,"servo_sign",-1,1);
+  std::ofstream virtual_log;
+  if (hil) {
+    virtual_log.open(o.output+"/virtual_commands.csv");
+    ensure(bool(virtual_log),"Cannot create virtual command log");
+    virtual_log<<"host_s,seq,action,virtual_speed_mps,virtual_servo_deg,wire_speed_mps,wire_servo_deg\n";
+  }
   std::string reason="completed", buffer;
   bool overflow=false;
   auto emit=[&](const std::string &action,double speed,int servo) {
-    ensure(!neutral || (speed==0 && servo==75),
+    ensure(!neutral_only_test || (speed==0 && servo==75),
            "Neutral preflight refuses non-neutral command");
+    ensure(!hil || (std::isfinite(speed) && speed>=0 && speed<=.15 &&
+                    servo>=45 && servo<=105 &&
+                    (action=="RUN" || (speed==0 && servo==75))),
+           "Invalid virtual command");
     expected=++port.sequence;
-    port.send(command_frame(expected,action,speed,servo));
+    // The physical Serial::send gate independently rejects ANY non-neutral
+    // frame in both real-UART test modes. Never send the virtual candidate.
+    if (hil) {
+      candidate_speed=speed;candidate_servo=servo;
+      virtual_log<<now()<<','<<expected<<','<<action<<','<<speed<<','<<servo<<",0,75\n";
+      virtual_log.flush();ensure(bool(virtual_log),"Virtual command log failed");
+      port.send(command_frame(expected,action,0,75));
+    } else port.send(command_frame(expected,action,speed,servo));
     sent=now();
     events<<sent<<",tx_"<<action<<','<<expected<<'\n';events.flush();
   };
@@ -148,7 +180,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         wire=arm?WirePhase::PostArm:WirePhase::WaitHealthy;
         last_sample=now();
       } else if (wire==WirePhase::Active) {
-        if (neutral) {
+        if (neutral_only_test) {
           if (!neutral_wait_ack) return;
           if (now()-sent>.1 || a.reason!=0 ||
               a.armed==neutral_stopping || (!neutral_stopping && a.last_seq!=a.seq)) {
@@ -161,7 +193,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         const bool accepted=flow.acknowledge(a,now());
         if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
-        else if (accepted && flow.phase()==TrackingPhase::Stop) stop_ack=true;
+        else if (accepted) {
+          if (flow.phase()==TrackingPhase::Stop) stop_ack=true;
+          if (hil) {
+            // ACK refers to the real neutral frame only; advance the ideal
+            // virtual actuator on the same transaction, not physical motion.
+            virtual_speed=candidate_speed;virtual_servo=candidate_servo;
+            virtual_ack_ms=a.ms;virtual_have_ack=true;
+            neutral_ack_max_ms=std::max(neutral_ack_max_ms,(now()-sent)*1000);
+          }
+        }
       }
       return;
     }
@@ -180,13 +221,18 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         (t.enc_ms-t.imu_ms>50 && t.imu_ms-t.enc_ms>50) ||
         t.speed<0 || t.speed>.15) {fail("pty_telemetry_safety");return;}
     // Raw speed floor is checked even for duplicate or rejected odometry.
-    if (flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
+    if (!neutral && flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
       fail("tracking_speed_outside_domain");return;
     }
     // During post-ARM acquisition, reject stale pre-ACK samples from
     // odometry only after the raw health/speed checks above.
     if (neutral && wire==WirePhase::PostArm && !after(t)) {
       ++neutral_pre_gate_ignored;return;
+    }
+    // Check physical output even for duplicate samples before odometry.
+    if (neutral && (std::abs(t.speed)>.01 || t.pwm!=0 || t.servo_deg!=75 ||
+                    std::abs(t.gyro_dps*pi/180)>.1)) {
+      fail("neutral_motion_or_output");return;
     }
     if (!odom.update(t,status)) {
       odometry_status=status;
@@ -209,14 +255,18 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (neutral && ++neutral_ready_samples<3) return;
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
-      if (neutral) {
+      if (neutral_only_test) {
         slots.begin(t,now());selected_arrival=now();
       } else if (!flow.begin_after_arm(t,pose,now())) {
         fail("pty_start_rejected");return;
       }
+      if (hil) {
+        virtual_pose=pose;virtual_enc_ms=t.enc_ms;
+        virtual_speed=0;virtual_servo=75;virtual_have_ack=false;
+      }
       wire=WirePhase::Active;next_send=now();
     } else if (wire==WirePhase::Active) {
-      if (neutral) {
+      if (neutral_only_test) {
         const double arrival=now();
         if (neutral_stopping) {
           if (neutral_acked && newer(t.enc_ms,neutral_ack_ms) &&
@@ -248,18 +298,42 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       const auto phase_before=flow.phase();
       const auto arrival=now();
+      Telemetry feedback_sample=t;
+      Pose feedback_pose=pose;
+      if (hil) {
+        // Keep physical timestamps and health. Synthetic state is isolated
+        // from odometry and actual output checks above. Do not treat an
+        // ACK as evidence that a physical non-neutral command was executed.
+        const double dt=(t.enc_ms-virtual_enc_ms)*.001;
+        virtual_enc_ms=t.enc_ms;
+        if (virtual_have_ack && newer(t.enc_ms,virtual_ack_ms) &&
+            newer(t.read_start_ms,virtual_ack_ms)) {
+          virtual_pose.vx=virtual_speed;
+          virtual_pose.r=virtual_speed*std::tan(wheel_angle(virtual_servo,virtual_servo_sign))/.25;
+          feedback_sample.servo_deg=virtual_servo;
+        } else {
+          feedback_sample.servo_deg=75;
+        }
+        virtual_pose.x+=virtual_pose.vx*dt*std::cos(virtual_pose.yaw+.5*virtual_pose.r*dt);
+        virtual_pose.y+=virtual_pose.vx*dt*std::sin(virtual_pose.yaw+.5*virtual_pose.r*dt);
+        virtual_pose.yaw+=virtual_pose.r*dt;
+        virtual_pose.travel+=virtual_pose.vx*dt;
+        feedback_sample.speed=virtual_pose.vx;
+        feedback_sample.gyro_dps=virtual_pose.r*180/pi;
+        feedback_pose=virtual_pose;
+      }
       const auto before_transitions=flow.transitions();
       if (phase_before==TrackingPhase::Tracking && slots.active()) {
         // Safety checks still apply to intermediate samples. A sample at
         // a missed slot cannot update the critic or restart the epoch.
-        if (t.speed<.05) {fail("tracking_speed_outside_domain");return;}
+        if (feedback_sample.speed<.05) {fail("tracking_speed_outside_domain");return;}
         const auto selected=slots.classify(t,arrival);
         if (selected==TrackingSlots::Sample::Invalid) {
           ++missed_slots;fail("tracking_slot_sample_invalid");return;
         }
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
-      flow.feedback(t,pose,arrival,tracking_runs>=o.tracking_pty_steps);
+      flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps);
       if (flow.transitions()!=before_transitions) {
         max_slot_late_ms=std::max(max_slot_late_ms,(slots.lateness(arrival)-session.period())*1000);
         slots.advance(t,arrival);
@@ -268,7 +342,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());return;}
       if (phase_before==TrackingPhase::Start && flow.phase()==TrackingPhase::Tracking) {
-        if (!aligned(pose)) {fail("pty_handoff_alignment");return;}
+        if (!aligned(feedback_pose)) {fail("pty_handoff_alignment");return;}
         events<<now()<<",tracking_entered,"<<t.sequence<<'\n';events.flush();
         slots.begin(t,arrival);
         selected_arrival=arrival;
@@ -315,7 +389,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
       }
       if (wire!=WirePhase::Active) continue;
-      if (neutral) {
+      if (neutral_only_test) {
         if (neutral_wait_ack && now()-sent>.1) {
           fail("neutral_ack_timeout");continue;
         }
@@ -388,6 +462,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   session.cancel();
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
   summary<<"test_only=1\nneutral_preflight="<<neutral
+         <<"\nneutral_hil="<<hil
+         <<"\nvirtual_tracking_transitions="<<(hil?flow.transitions():0)
          <<"\nstartup_discarded_read_bytes="<<startup_discarded_bytes
          <<"\nneutral_pre_sync_ignored="<<neutral_pre_sync_ignored
          <<"\nneutral_pre_gate_ignored="<<neutral_pre_gate_ignored
@@ -409,11 +485,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
   if (neutral)
-    std::cerr<<"Neutral preflight: "<<reason<<", transitions="
-             <<neutral_transitions<<", stop_ack="<<stop_ack
+    std::cerr<<(hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
+             <<(hil?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
              <<", summary="<<o.output<<"/summary.txt\n";
   return reason=="completed" && stationary && stop_ack &&
-      (!neutral || (neutral_transitions==o.tracking_pty_steps &&
-                    session.actor_updates()==0 && session.critic_updates()==0)) ? 0:2;
+      (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
+                    session.actor_updates()==0 && session.critic_updates()==0)) &&
+      (!hil || flow.transitions()==o.tracking_pty_steps) ? 0:2;
 #endif
 }

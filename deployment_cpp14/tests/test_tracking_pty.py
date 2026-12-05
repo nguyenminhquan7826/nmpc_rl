@@ -96,7 +96,11 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False)
  def test_neutral_preflight(self):
   self.free_running(True)
- def free_running(self,neutral):
+ def test_neutral_hil(self):
+  self.free_running(True,hil=True)
+ def test_neutral_hil_motion_fault(self):
+  self.free_running(True,hil=True,motion=True)
+ def free_running(self,neutral,hil=False,motion=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -104,8 +108,9 @@ class TrackingPTY(unittest.TestCase):
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
-   steps=32
+   steps=8 if hil else 32
    transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
+   if hil:transport.append('--tracking-neutral-hil')
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
      *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
@@ -116,7 +121,8 @@ class TrackingPTY(unittest.TestCase):
      now=time.monotonic()
      if next_tel is not None and now>=next_tel:
       seq+=1;ms+=40;next_tel+=period
-      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{speed},'
+      reported=.02 if motion and 'RUN' in actions and armed else speed
+      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},0,0,{reported},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
      except (BlockingIOError,OSError):pass
@@ -149,20 +155,32 @@ class TrackingPTY(unittest.TestCase):
      time.sleep(.0005)
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
-    self.assertEqual(proc.returncode,0,out+err+str(summary))
+    self.assertEqual(proc.returncode,2 if motion else 0,out+err+str(summary))
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
     self.assertEqual(actions.count('ARM'),1)
+    if motion:
+     self.assertEqual(summary['reason'],'neutral_motion_or_output')
+     self.assertEqual(summary['virtual_tracking_transitions'],'0')
+     self.assertEqual(summary['stop_ack'],'1')
+     self.assertEqual(actions.count('RUN'),1)
+     return
     self.assertEqual(int(summary['tracking_runs']),steps)
     self.assertEqual(int(summary['tracking_transitions']),0 if neutral else steps)
-    self.assertEqual(int(summary['neutral_transitions']),steps if neutral else 0)
+    self.assertEqual(int(summary['neutral_transitions']),steps if neutral and not hil else 0)
+    self.assertEqual(int(summary['virtual_tracking_transitions']),steps if hil else 0)
+    if hil:
+     import csv
+     with (p/'out/virtual_commands.csv').open() as f:rows=list(csv.DictReader(f))
+     self.assertTrue(any(float(x['virtual_speed_mps'])>0 for x in rows))
+     self.assertTrue(all(float(x['wire_speed_mps'])==0 and int(x['wire_servo_deg'])==75 for x in rows))
     self.assertEqual(int(summary['tracking_intermediate_samples']),steps)
     self.assertEqual(summary['tracking_missed_slots'],'0')
     self.assertEqual(summary['stationary_confirmed'],'1')
     self.assertEqual(summary['actor_updates'],'0')
     self.assertEqual(summary['critic_updates'],'0')
     if neutral:
-     self.assertLess(float(summary['tracking_phase_trim_sum_ms']),-25)
+     self.assertLess(float(summary['tracking_phase_trim_sum_ms']),-5 if hil else -25)
      self.assertEqual(summary['neutral_pre_sync_ignored'],'2')
      self.assertEqual(summary['neutral_pre_gate_ignored'],'1')
      self.assertEqual(summary['neutral_ready_samples'],'3')

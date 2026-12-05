@@ -145,7 +145,7 @@ struct Options {
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false, tracking_neutral_preflight = false;
-  bool confirm_disconnected = false;
+  bool confirm_disconnected = false, tracking_neutral_hil = false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -162,6 +162,10 @@ Options options(int argc, char **argv) {
     }
     if (a == "--tracking-neutral-preflight") {
       o.tracking_neutral_preflight = true;
+      continue;
+    }
+    if (a == "--tracking-neutral-hil") {
+      o.tracking_neutral_hil = true;
       continue;
     }
     if (a == "--confirm-disconnected") {
@@ -226,6 +230,8 @@ Options options(int argc, char **argv) {
          "Select only one tracking test transport");
   ensure(!o.tracking_pty_steps_set || o.tracking_pty_test || o.tracking_neutral_preflight,
          "--tracking-pty-steps requires a tracking test");
+  ensure(!o.tracking_neutral_hil || o.tracking_neutral_preflight,
+         "--tracking-neutral-hil requires --tracking-neutral-preflight");
   ensure(o.confirm_disconnected == o.tracking_neutral_preflight,
          "Neutral preflight requires --confirm-disconnected, motor and servo power OFF");
   if (o.tracking_neutral_preflight && !o.tracking_pty_steps_set)
@@ -292,6 +298,7 @@ int main(int argc, char **argv) {
                    "Use --keyboard for explicit drive. No replay drive.\n"
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
+                   "Add --tracking-neutral-hil for virtual dynamics with real neutral ACKs.\n"
                    "Explicit model/settings/reference/output/device required. Motor and servo OFF.\n";
       return 0;
     }
