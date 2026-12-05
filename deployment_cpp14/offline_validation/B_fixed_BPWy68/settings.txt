@@ -1,0 +1,31 @@
+NMPC_ROUTE_V1
+N 1 20.0
+Ts 1 0.08
+sqp_max_iter 1 7.0
+model 9 2.400611620795107 0.044 0.4 0.35 0.130952380952381 0.119047619047619 0.02 9.81 0.01
+state_lower 6 0.0 -inf -inf -4.0 -inf -inf
+state_upper 6 0.15 inf inf 4.0 inf inf
+input_lower 2 -2.0 -0.39855286365003556
+input_upper 2 2.0 0.39855286365003556
+du_lower 2 -0.2 -0.04
+du_upper 2 0.2 0.04
+beta_max 1 0.6
+vy_abs_max 1 0.6
+max_speed 1 0.15
+max_steering 1 0.39855286365003556
+servo_sign 1 1.0
+task_q 6 20.0 20.0 100.0 20.0 600.0 600.0
+task_r 2 50.0 100.0
+feature_length 1 14.1552510659
+min_reference_speed 1 0.05
+state_timeout_ms 1 120.0
+solve_budget_ms 1 60.0
+ack_timeout_ms 1 100.0
+max_steps 1 5000
+seed 1 0
+ey 1 0.0
+heading_rad 1 0.0
+tail_length 1 0.2
+max_reference_speed 1 0.15
+solver_penalty 1 0.0
+failure_penalty 1 0.0

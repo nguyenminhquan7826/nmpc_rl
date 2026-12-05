@@ -1,0 +1,17 @@
+ROUTE_SUMMARY_V1
+actor_training_samples 1 0
+actor_updates 1 0
+cad_s_end 1 14.1552510659
+completion_pct 1 99.784692934471266
+critic_updates 1 0
+discounted_cost_from_start 1 0.052949172527512252
+failure_terminal 1 0
+feature_length 1 14.1552510659
+max_cte_all_m 1 0.11276412924117322
+mean_cte_all_m 1 0.036237736852777397
+reached_end 1 1
+solver_success_pct 1 100
+steps 1 2969
+terminated 1 1
+total_reward 1 -4616.9637479302683
+truncated 1 0

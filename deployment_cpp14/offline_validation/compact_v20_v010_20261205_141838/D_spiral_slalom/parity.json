@@ -1,0 +1,3167 @@
+{
+  "all_pass": false,
+  "all_trajectories_pass": true,
+  "modes": {
+    "fixed": {
+      "trajectory_pass": true,
+      "pass": true,
+      "steps_python": 1641,
+      "steps_cpp": 1641,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.1086244689504383e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 1.4085954624931674e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 3.566591466608315e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 1.8735013540549517e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 1.0103029524088925e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 8.18789480661053e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 1.1463052729254741e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 3.2751579226442118e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 2.184918912462308e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_attempts": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 1.865174681370263e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 4.773959005888173e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 1.3322676295501878e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 7.549516567451064e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 1.8041124150158794e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 1.8735013540549517e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 4.773959005888173e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 1.787459069646502e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 7.549516567451064e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 5.051514762044462e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 1.4876988529977098e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 3.3306690738754696e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 5.88418203051333e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 6.106226635438361e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 1.8735013540549517e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 2.8622937353617317e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 3.774758283725532e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 1.8735013540549517e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 2.8622937353617317e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 3.774758283725532e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 2.546585164964199e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 3.907985046680551e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": []
+    },
+    "actor_adapt": {
+      "trajectory_pass": true,
+      "pass": false,
+      "steps_python": 666,
+      "steps_cpp": 666,
+      "reached_end": false,
+      "failure_terminal": true,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 8.852918398360998e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 4.303224443447107e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 8.852918398360998e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 4.303224443447107e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 8.677503160470224e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.4416913763379853e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 8.713030297258229e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 8.713030297258229e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 2.742389648702215e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 7.283201819419105e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 8.312517341124703e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 7.069900220812997e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 2.1934676297519218e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 7.069567153905609e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 1.1560752355421755e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 5.5779381114007265e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": false,
+          "max_abs_error": 1.0,
+          "mismatches": 1,
+          "first_mismatch": 274
+        },
+        "solver_attempts": {
+          "pass_": false,
+          "max_abs_error": 1.0,
+          "mismatches": 1,
+          "first_mismatch": 274
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 1.9651889004990153e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 5.120615043097132e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 1.2096137425032794e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 7.388933909169282e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 4.0802206058287993e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 1.1464749150036369e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 3.150546490360284e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 6.1077116697560996e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 8.312461829973472e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 1.0162981567418683e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 2.391420395042587e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 1.677880057115999e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 6.483355519115719e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 3.151645611154663e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 8.312517341124703e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 1.0162981567418683e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 3.6415315207705135e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 1.7817414210696825e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 2.029487689014786e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 2.5357493882438575e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 3.5349501104064984e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 3.988143149058487e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 6.38378239159465e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 3.169686735304822e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 3.694822225952521e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 8.312517341124703e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 6.097899962753672e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 7.513989430663059e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 8.389400285579995e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 8.852918398360998e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 4.303224443447107e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 8.312517341124703e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 6.097899962753672e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 7.620570841027074e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 8.389400285579995e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 8.852918398360998e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 4.303224443447107e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "td": {
+          "pass_": true,
+          "max_abs_error": 5.4638960023112304e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "training_reward": {
+          "pass_": true,
+          "max_abs_error": 5.5779381114007265e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 8.666489748065942e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "critic_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_batch_size": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_update_applied": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage": {
+          "pass_": true,
+          "max_abs_error": 3.8193093132576905e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_target": {
+          "pass_": true,
+          "max_abs_error": 3.857110186800128e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage_horizon": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_0": {
+          "pass_": true,
+          "max_abs_error": 3.5147351695741236e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_1": {
+          "pass_": true,
+          "max_abs_error": 2.6137492170619225e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_2": {
+          "pass_": true,
+          "max_abs_error": 1.0716316722891861e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_3": {
+          "pass_": true,
+          "max_abs_error": 4.958078392292009e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_4": {
+          "pass_": true,
+          "max_abs_error": 5.779412504125503e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_5": {
+          "pass_": true,
+          "max_abs_error": 4.262403763277689e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_6": {
+          "pass_": true,
+          "max_abs_error": 1.5072387782311125e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_7": {
+          "pass_": true,
+          "max_abs_error": 8.644196469731469e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_0": {
+          "pass_": true,
+          "max_abs_error": 5.49373047054047e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_1": {
+          "pass_": true,
+          "max_abs_error": 4.3703929364369287e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_2": {
+          "pass_": true,
+          "max_abs_error": 4.4279857558393587e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_3": {
+          "pass_": true,
+          "max_abs_error": 7.929767953385181e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_4": {
+          "pass_": true,
+          "max_abs_error": 7.953360192658465e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_5": {
+          "pass_": true,
+          "max_abs_error": 2.1519730442065566e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_6": {
+          "pass_": true,
+          "max_abs_error": 4.57897608718838e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_7": {
+          "pass_": true,
+          "max_abs_error": 9.718614801812464e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_0": {
+          "pass_": true,
+          "max_abs_error": 3.518394464663288e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_1": {
+          "pass_": true,
+          "max_abs_error": 2.61129784462355e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_2": {
+          "pass_": true,
+          "max_abs_error": 1.0749978684998496e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_3": {
+          "pass_": true,
+          "max_abs_error": 5.019185067567378e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_4": {
+          "pass_": true,
+          "max_abs_error": 5.764633215221693e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_5": {
+          "pass_": true,
+          "max_abs_error": 4.2675907252487377e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_6": {
+          "pass_": true,
+          "max_abs_error": 1.5045031886984361e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_7": {
+          "pass_": true,
+          "max_abs_error": 8.643130655627829e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 6.415467115883366e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 3.292817407629656e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 1.0861866961420219e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 1.1409617695079532e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 9.261658107106996e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 2.0520474208751693e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 3.755648569914172e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 7.609468610780823e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_P": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 2.4401742848567665e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 1.4210854715202004e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 5.8903992794512305e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": [
+        {
+          "step": 275,
+          "python_success": false,
+          "input_file": "step_0275_failure_01.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 278,
+          "python_success": false,
+          "input_file": "step_0278_failure_02.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 278,
+          "python_success": false,
+          "input_file": "step_0278_failure_03.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 664,
+          "python_success": false,
+          "input_file": "step_0664_failure_04.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 664,
+          "python_success": false,
+          "input_file": "step_0664_failure_05.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 665,
+          "python_success": false,
+          "input_file": "step_0665_failure_06.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 665,
+          "python_success": false,
+          "input_file": "step_0665_failure_07.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 666,
+          "python_success": false,
+          "input_file": "step_0666_failure_08.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 666,
+          "python_success": false,
+          "input_file": "step_0666_failure_09.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        }
+      ]
+    },
+    "critic_adapt": {
+      "trajectory_pass": true,
+      "pass": true,
+      "steps_python": 1581,
+      "steps_cpp": 1581,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 2.373101715136272e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 4.454769886308441e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 2.6506574712925612e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 1.532107773982716e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 1.990074771640593e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 1.8457457784393227e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 9.159339953157541e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 1.7408297026122455e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_attempts": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 4.440892098500626e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 2.842170943040401e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 4.951061782776378e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 5.5138116294983774e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 5.1159076974727213e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 1.226396761921933e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 4.729372449219227e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 6.584741640836e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 1.0672018824209317e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 1.1296519275560968e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 1.942890293094024e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 1.6306400674181987e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 2.6506574712925612e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 1.0672018824209317e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 2.225997164373439e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 1.1185496973098452e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 7.66053886991358e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 3.6137759451548845e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 3.3306690738754696e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 1.176836406102666e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 1.354472090042691e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 2.6506574712925612e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 6.401129626354418e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 4.440892098500626e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 5.648259637780484e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 2.6506574712925612e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 6.401129626354418e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 4.440892098500626e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 5.648259637780484e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "td": {
+          "pass_": true,
+          "max_abs_error": 1.8332002582610585e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "training_reward": {
+          "pass_": true,
+          "max_abs_error": 1.7408297026122455e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "critic_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 5.782894163530727e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_batch_size": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_update_applied": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_target": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage_horizon": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_0": {
+          "pass_": true,
+          "max_abs_error": 4.951061782776378e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_1": {
+          "pass_": true,
+          "max_abs_error": 5.5138116294983774e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_2": {
+          "pass_": true,
+          "max_abs_error": 5.1159076974727213e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_3": {
+          "pass_": true,
+          "max_abs_error": 1.226396761921933e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_4": {
+          "pass_": true,
+          "max_abs_error": 4.729372449219227e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_5": {
+          "pass_": true,
+          "max_abs_error": 6.584741640836e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_6": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_7": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_0": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_1": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_2": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_3": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_4": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_5": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_6": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_7": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_6": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_7": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_P": {
+          "pass_": true,
+          "max_abs_error": 2.419255906715989e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 2.000888343900442e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": []
+    },
+    "full_adapt": {
+      "trajectory_pass": true,
+      "pass": true,
+      "steps_python": 1577,
+      "steps_cpp": 1577,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 2.5979218776228663e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 2.5979218776228663e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 1.509903313490213e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 2.6423307986078726e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 5.773159728050814e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 1.021405182655144e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 5.495603971894525e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 3.247402347028583e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 3.8413716652030416e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 3.5860203695392556e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 7.216449660063518e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 2.7045032879868813e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_attempts": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 9.78772618509538e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 2.3803181647963356e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 2.5721647034515627e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 2.8066438062523957e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 1.3415046851150692e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 1.2306600183364935e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 1.0125233984581428e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 2.0889956431346945e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 6.220801651579677e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 7.105427357601002e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 6.616573955398053e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 3.9474201685152366e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 6.621121428906918e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 5.256879376247525e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 5.5067062021407764e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 1.6930901125533637e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 1.3322676295501878e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 4.463096558993129e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 9.159339953157541e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 1.9029916531465574e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 5.495603971894525e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 1.6930901125533637e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 5.10702591327572e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 2.883804306463844e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 6.217248937900877e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 5.773159728050814e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 1.6237011735142914e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 6.983302824892235e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 1.9984014443252818e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 6.272760089132134e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 6.850076061937216e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 5.495603971894525e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 1.0148132334464322e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 4.1744385725905886e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 2.2315482794965646e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 2.5979218776228663e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 5.495603971894525e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 1.0148132334464322e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 4.1744385725905886e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 2.2315482794965646e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 2.5979218776228663e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "td": {
+          "pass_": true,
+          "max_abs_error": 2.7142732506035827e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "training_reward": {
+          "pass_": true,
+          "max_abs_error": 2.7045032879868813e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 2.8310687127941492e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "critic_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 7.776890242894297e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_batch_size": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_update_applied": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage": {
+          "pass_": true,
+          "max_abs_error": 2.5437429940211587e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_target": {
+          "pass_": true,
+          "max_abs_error": 3.3857361358968774e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage_horizon": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_0": {
+          "pass_": true,
+          "max_abs_error": 6.220801651579677e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_1": {
+          "pass_": true,
+          "max_abs_error": 7.105427357601002e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_2": {
+          "pass_": true,
+          "max_abs_error": 6.616573955398053e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_3": {
+          "pass_": true,
+          "max_abs_error": 3.9474201685152366e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_4": {
+          "pass_": true,
+          "max_abs_error": 6.621121428906918e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_5": {
+          "pass_": true,
+          "max_abs_error": 5.256879376247525e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_0": {
+          "pass_": true,
+          "max_abs_error": 4.8627768478581856e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_1": {
+          "pass_": true,
+          "max_abs_error": 3.1308289294429414e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_2": {
+          "pass_": true,
+          "max_abs_error": 2.0530452338185512e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_3": {
+          "pass_": true,
+          "max_abs_error": 1.9095836023552692e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_4": {
+          "pass_": true,
+          "max_abs_error": 5.4914406355521805e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_5": {
+          "pass_": true,
+          "max_abs_error": 5.0986992405910314e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_6": {
+          "pass_": true,
+          "max_abs_error": 6.6058269965196814e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_7": {
+          "pass_": true,
+          "max_abs_error": 1.1102230246251565e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_0": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_1": {
+          "pass_": true,
+          "max_abs_error": 1.249000902703301e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_2": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_3": {
+          "pass_": true,
+          "max_abs_error": 1.5265566588595902e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_4": {
+          "pass_": true,
+          "max_abs_error": 2.636779683484747e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_5": {
+          "pass_": true,
+          "max_abs_error": 3.0531133177191805e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_6": {
+          "pass_": true,
+          "max_abs_error": 9.71445146547012e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_7": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_0": {
+          "pass_": true,
+          "max_abs_error": 4.8405723873656825e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_1": {
+          "pass_": true,
+          "max_abs_error": 3.1308289294429414e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_2": {
+          "pass_": true,
+          "max_abs_error": 2.052524816775758e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_3": {
+          "pass_": true,
+          "max_abs_error": 1.9095836023552692e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_4": {
+          "pass_": true,
+          "max_abs_error": 5.494910082504134e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_5": {
+          "pass_": true,
+          "max_abs_error": 5.10702591327572e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_6": {
+          "pass_": true,
+          "max_abs_error": 6.689093723366568e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_7": {
+          "pass_": true,
+          "max_abs_error": 1.1102230246251565e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 9.922618282587337e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 5.183570586653197e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 4.996003610813204e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 5.499073418846478e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 6.3976601794024646e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 8.271161533457416e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 6.617970060851519e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 6.661338147750939e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_P": {
+          "pass_": true,
+          "max_abs_error": 1.8553691916167736e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 1.7962520360015333e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 6.039613253960852e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 4.263256414560601e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": []
+    }
+  },
+  "atol": 1e-07,
+  "rtol": 1e-06
+}

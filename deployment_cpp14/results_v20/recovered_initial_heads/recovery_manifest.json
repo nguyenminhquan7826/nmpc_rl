@@ -1,0 +1,40 @@
+{
+  "status": "Reconstructed evaluation initialization; NOT original frozen checkpoint",
+  "source_commit": "b03e8027482b9460c756c674149959d56dd839fd",
+  "source_git_blobs": {
+    "A_figure_eight": "d57e534e65777201afd3184b6a1f3392474b19ac",
+    "B_hairpin_slalom": "4eeb6a60967ce718ade6a3a866afc5e70799b171",
+    "C_open_racing": "5e4f0e4983db312dc4335c9ee27ebe3034402f67",
+    "D_spiral_slalom": "7a12339689e72548f36ac3aaec493e0939fe2312"
+  },
+  "original_frozen_checkpoint_sha256": "c2a6095ad34e77bbefada3c44758eda4638f34054e88e9b7cfcc617bdf1e6fa9",
+  "recovered_checkpoint_sha256": "d1c942487bbbf1a36a5694093f821ea348acf3330d0892c1d46fec972dea2fa3",
+  "actor_tensors_equal_across_routes": [
+    "W1",
+    "b1",
+    "W2",
+    "b2",
+    "W_mu",
+    "b_mu",
+    "W_sigma",
+    "b_sigma"
+  ],
+  "retained_trained_tensors": [
+    "W1",
+    "b1",
+    "W2",
+    "b2"
+  ],
+  "P_initial": [
+    24.0,
+    6.0,
+    240.0,
+    12.0,
+    307.5,
+    305.0
+  ],
+  "gamma": 0.94,
+  "heads_reset": true,
+  "adapted_P_used": false,
+  "validated_by_rollout": false
+}

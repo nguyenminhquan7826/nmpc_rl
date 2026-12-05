@@ -1,0 +1,255 @@
+{
+  "checkpoint_sha256": "d1c942487bbbf1a36a5694093f821ea348acf3330d0892c1d46fec972dea2fa3",
+  "reference_sha256": "d48e67bf96b17ac5ac1a01c25e7600fde23d9f76cae2740f3933264831ba6c4d",
+  "model_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "settings_sha256": "abe342f34d50363311b44a99ebf508c215b06bd3e7bf29dd8560bad3b129f658",
+  "epsilon_sha256": "57dc651ddbd9d0d8894181f43d207eaf119259b51192c7d35e459b6f3448ea74",
+  "config_sha256": "4ef82ee057355c68ca3e964c5a073c9652bb8108db680cb6adafee55741c1e14",
+  "binary_sha256": "ce71a5dfc37bae2ca26c9b62a5fa13904b2a1b788f8fd25c30dd0dc7ba894288",
+  "seed": 0,
+  "start": "initial_heads",
+  "feature_scale": "route",
+  "feature_length": 14.1552510659,
+  "legacy_wheelbase_m": 0.2515,
+  "Ts": 0.071,
+  "N": 10,
+  "clean_measurements": true,
+  "algorithm": "Original Python TrainEnvironment + adaptive_rollout/frozen_rollout vs independent native CSV route loop",
+  "native_fallback": "two solves then hold previous, three consecutive failures terminate (Python simulation parity only)",
+  "effective_learning_config": {
+    "status": "EXPERIMENTAL_SIMULATION_ONLY_NOT_STABILITY_CERTIFIED",
+    "reference_role": "CAD_TRAIN_UNPINNED",
+    "train_reference_file": "D:\\Projects\\nmpc_rl\\nmpc_casadi\\reference_split\\spiral_xref.csv",
+    "train_sha256": "8ceceee6c1d11569b4bc4bc0e08a55c46aaf337b25e8168f949977af372227c3",
+    "train_length_m": 67.5706033254,
+    "Ts_s": 0.071,
+    "N": 10,
+    "initial_Q": [
+      12,
+      3,
+      120,
+      6,
+      153.75,
+      152.5
+    ],
+    "initial_R": [
+      15,
+      100
+    ],
+    "initial_P": [
+      24.0,
+      6.0,
+      240.0,
+      12.0,
+      307.5,
+      305.0
+    ],
+    "Q_lower": [
+      1.0,
+      0.2,
+      1.0,
+      0.5,
+      10.0,
+      10.0
+    ],
+    "Q_upper": [
+      100.0,
+      50.0,
+      250.0,
+      100.0,
+      500.0,
+      500.0
+    ],
+    "R_lower": [
+      0.05,
+      0.5
+    ],
+    "R_upper": [
+      30.0,
+      800.0
+    ],
+    "P_lower": [
+      10.0,
+      2.0,
+      20.0,
+      5.0,
+      100.0,
+      100.0
+    ],
+    "P_upper": [
+      1000.0,
+      300.0,
+      2000.0,
+      500.0,
+      25000.0,
+      25000.0
+    ],
+    "Qe_fixed": [
+      20.0,
+      20.0,
+      100.0,
+      20.0,
+      600.0,
+      600.0
+    ],
+    "Re_fixed": [
+      50.0,
+      100.0
+    ],
+    "reward_type": "paper_eq4_plus_train_only_safety_penalties",
+    "evaluation_reward_type": "paper_eq4_only",
+    "train_solver_failure_penalty": 10.0,
+    "train_failure_terminal_penalty": 100.0,
+    "actor_mu_reg_coef": 0.001,
+    "actor_mu_reg_threshold": 2.0,
+    "actor_arch": "17-64-64-tanh-learned_mu8_learned_sigma8",
+    "critic_arch": "direct_six_physical_P_no_NN",
+    "actor_optimizer": "SGD_paper_score_function",
+    "critic_optimizer": "projected_TD0_semi_gradient",
+    "critic_update_mode": "semi_gradient",
+    "actor_lr": 0.0005,
+    "critic_lr": 1.0,
+    "actor_output_lr_factors": [
+      1.0,
+      1.0,
+      0.5,
+      0.5,
+      2.0,
+      2.0,
+      0.5,
+      0.5
+    ],
+    "critic_p_lr_factors": [
+      25000.0,
+      25000.0,
+      5000.0,
+      2500.0,
+      200000.0,
+      200000.0
+    ],
+    "actor_gradient_mode": "per_output_score_preconditioning_before_shared_backprop",
+    "critic_gradient_mode": "per_component_projected_TD0_semi_gradient",
+    "gamma": 0.94,
+    "sigma_lower": 0.02,
+    "sigma_initial": 0.1,
+    "sigma_upper": 0.3,
+    "seed": 0,
+    "episodes": 500,
+    "steps_per_episode": 9993,
+    "ey_m": 0.05,
+    "heading_deg": 0.0,
+    "screen_profile": "source_constant_screen_design",
+    "reward_audit_verified": false,
+    "weight_box_source": "source_defined_margin_only_not_stability_certified",
+    "fixed_reward_source": "source_code_fixed_Qe_Re_not_external_audit",
+    "offline_empirical_screen_count": null,
+    "staging_detail": "Generic CAD reference-tail utility used only to stage TRAIN; no TEST inputs",
+    "terminal_conditions_certified": false,
+    "curriculum": {
+      "type": "first_episodes_track_A_then_track_B_same_agent",
+      "switch_episode_1based": 251,
+      "tracks": [
+        {
+          "name": "A",
+          "file": "D:\\Projects\\nmpc_rl\\nmpc_casadi\\reference_split\\spiral_xref.csv",
+          "sha256": "8ceceee6c1d11569b4bc4bc0e08a55c46aaf337b25e8168f949977af372227c3",
+          "s_end": 67.5706033254,
+          "steps": 9993
+        },
+        {
+          "name": "B",
+          "file": "D:\\Projects\\nmpc_rl\\nmpc_casadi\\reference_split\\giun_xref.csv",
+          "sha256": "cc56f11278e701455c0b8f9577ad32714e9fc1b3d12f946cc63f21622cd9d031",
+          "s_end": 8.3596889327,
+          "steps": 1237
+        }
+      ]
+    },
+    "checkpoint_episode": 250,
+    "source_initial_weights": {
+      "Q": [
+        12.0,
+        3.0,
+        50.0,
+        6.0,
+        100.75,
+        100.75
+      ],
+      "R": [
+        5.0,
+        10.0
+      ],
+      "P": [
+        120.0,
+        30.0,
+        500.0,
+        60.0,
+        1007.5,
+        1007.5
+      ]
+    },
+    "source_weight_bounds": {
+      "Q_lower": [
+        6.0,
+        1.5,
+        7.5,
+        3.0,
+        50.375,
+        50.375
+      ],
+      "Q_upper": [
+        18.0,
+        4.5,
+        75.0,
+        9.0,
+        275.625,
+        288.75
+      ],
+      "R_lower": [
+        0.3,
+        5.0
+      ],
+      "R_upper": [
+        7.5,
+        24.0
+      ],
+      "P_lower": [
+        60.0,
+        15.0,
+        150.0,
+        30.0,
+        503.75,
+        503.75
+      ],
+      "P_upper": [
+        3600.0,
+        900.0,
+        7500.0,
+        1800.0,
+        19293.75,
+        20212.5
+      ]
+    },
+    "fixed_Qf": [
+      24.0,
+      6.0,
+      240.0,
+      12.0,
+      307.5,
+      305.0
+    ],
+    "evaluation_overrides_applied": true,
+    "actor_advantage_steps": 20,
+    "actor_advantage_design": "full_horizon",
+    "recovery_kind": "v20_evaluation_initial_heads",
+    "original_frozen_checkpoint_sha256": "c2a6095ad34e77bbefada3c44758eda4638f34054e88e9b7cfcc617bdf1e6fa9",
+    "recovery_source_commit": "b03e8027482b9460c756c674149959d56dd839fd",
+    "recovery_source_git_blobs": {
+      "A_figure_eight": "d57e534e65777201afd3184b6a1f3392474b19ac",
+      "B_hairpin_slalom": "4eeb6a60967ce718ade6a3a866afc5e70799b171",
+      "C_open_racing": "5e4f0e4983db312dc4335c9ee27ebe3034402f67",
+      "D_spiral_slalom": "7a12339689e72548f36ac3aaec493e0939fe2312"
+    },
+    "recovery_note": "Actor hidden layers from unchanged critic-only runs; all adapted P discarded"
+  }
+}

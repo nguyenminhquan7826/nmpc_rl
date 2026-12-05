@@ -1,0 +1,11 @@
+{
+  "checkpoint_sha256": "d1c942487bbbf1a36a5694093f821ea348acf3330d0892c1d46fec972dea2fa3",
+  "reference_sha256": "b97bee70bf70fc1fb48fc412ad51b8827775927de8a3896ae3deda12307831a9",
+  "hardware_json_sha256": "6d739acd6546c2fd18bc14dcc7b220ea13ed0debc6851f43acb177821bd2f937",
+  "settings_sha256": "a4b765277297a464bc1709302402f36363de6d931c8cc5821f086ce18041e295",
+  "native_model_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "vy_assumed_zero": true,
+  "kalman_used": false,
+  "control_mapping": "v_request = clamp(vx+(a-model[6]*model[7])*Ts); inverse calibrated cubic servo; forward only",
+  "status": "Prepared, not validated on hardware"
+}

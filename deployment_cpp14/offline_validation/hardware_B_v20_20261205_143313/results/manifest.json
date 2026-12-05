@@ -1,0 +1,18 @@
+{
+  "research_commit": "b03e8027482b9460c756c674149959d56dd839fd",
+  "profile": "hardware_offline",
+  "evaluation_config": "/home/pi/Documents/nmpc_rl/deployment_cpp14/results_v20/recovered_initial_heads/B_hairpin_slalom_evaluation_config.json",
+  "gamma": 0.94,
+  "seed": 0,
+  "ey_m": 0.05,
+  "max_steps": 6000,
+  "source_inputs": "/home/pi/Documents/nmpc_rl/deployment_cpp14/offline_validation/hardware_B_v20_20261205_143313/inputs",
+  "checkpoint_sha256": "d1c942487bbbf1a36a5694093f821ea348acf3330d0892c1d46fec972dea2fa3",
+  "config_sha256": "4ef82ee057355c68ca3e964c5a073c9652bb8108db680cb6adafee55741c1e14",
+  "reference_sha256": "d48e67bf96b17ac5ac1a01c25e7600fde23d9f76cae2740f3933264831ba6c4d",
+  "native_model_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "settings_sha256": "d712c72b6df6d9b4ac771b3ac29c71a924fe964ee38f388ec9859c56fd2c09a8",
+  "binary_sha256": "ce71a5dfc37bae2ca26c9b62a5fa13904b2a1b788f8fd25c30dd0dc7ba894288",
+  "epsilon_sha256": "57dc651ddbd9d0d8894181f43d207eaf119259b51192c7d35e459b6f3448ea74",
+  "scope": "RK4 simulation; no actuator, UART, servo quantization or real feedback"
+}

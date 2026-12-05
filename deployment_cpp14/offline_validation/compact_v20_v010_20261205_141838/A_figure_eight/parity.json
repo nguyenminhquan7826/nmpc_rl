@@ -1,0 +1,4218 @@
+{
+  "all_pass": false,
+  "all_trajectories_pass": false,
+  "modes": {
+    "fixed": {
+      "trajectory_pass": true,
+      "pass": true,
+      "steps_python": 1964,
+      "steps_cpp": 1964,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 3.1086244689504383e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 3.1086244689504383e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 3.3306690738754696e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 3.552713678800501e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 1.9012569296705806e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 3.9968028886505635e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 9.686695889854491e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 6.8833827526759706e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 7.216449660063518e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 3.2057689836051395e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 2.7711166694643907e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_attempts": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 1.3766765505351941e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 3.0982161280945775e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 8.881784197001252e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 7.271960811294775e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 1.942890293094024e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 2.0122792321330962e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 3.0982161280945775e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 1.9984014443252818e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 7.271960811294775e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 1.7763568394002505e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 2.4424906541753444e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 4.8433479449272454e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 1.2545520178264269e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 3.3306690738754696e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 3.469446951953614e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 3.164135620181696e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 1.85940672581264e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 3.635980405647388e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 3.1086244689504383e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 1.85940672581264e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 3.635980405647388e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 2.6645352591003757e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 3.1086244689504383e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 1.509761204943061e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 4.618527782440651e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": []
+    },
+    "actor_adapt": {
+      "trajectory_pass": false,
+      "pass": false,
+      "steps_python": 1293,
+      "steps_cpp": 1291,
+      "reached_end": false,
+      "failure_terminal": true,
+      "checks": {
+        "X_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "Y_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "X_next_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "Y_next_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "X_ref_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "Y_ref_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "s_progress_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "progress_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "cross_track_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "e_psi": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "e_vx": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "a": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "steering": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "du_a": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "du_delta": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "reward": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "solver_success": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "solver_primary_success": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "solver_attempts": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "failure_streak": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "invalid_plant_state": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "reached_end": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "failure_terminal": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "terminated": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "truncated": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "q_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "r_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "r_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_8": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_9": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_10": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_11": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_12": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_13": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_14": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_15": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "obs_16": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "state_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "next_state_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "td": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "training_reward": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_param_step_norm": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "critic_param_step_norm": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_batch_size": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_update_applied": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_advantage": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_target": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "actor_advantage_horizon": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "p_after_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "mu_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "sigma_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "latent_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1291
+          ],
+          "shape_python": [
+            1293
+          ]
+        },
+        "final_W1": {
+          "pass_": false,
+          "max_abs_error": 0.2992250735605247,
+          "mismatches": 1088,
+          "first_mismatch": 0
+        },
+        "final_b1": {
+          "pass_": false,
+          "max_abs_error": 0.2649219700875789,
+          "mismatches": 64,
+          "first_mismatch": 0
+        },
+        "final_W2": {
+          "pass_": false,
+          "max_abs_error": 1.1414699301964806,
+          "mismatches": 4095,
+          "first_mismatch": 0
+        },
+        "final_b2": {
+          "pass_": false,
+          "max_abs_error": 1.2140149213611773,
+          "mismatches": 64,
+          "first_mismatch": 0
+        },
+        "final_W_mu": {
+          "pass_": false,
+          "max_abs_error": 1.5822640110920734,
+          "mismatches": 512,
+          "first_mismatch": 0
+        },
+        "final_b_mu": {
+          "pass_": false,
+          "max_abs_error": 1.4083296906414424,
+          "mismatches": 8,
+          "first_mismatch": 0
+        },
+        "final_W_sigma": {
+          "pass_": false,
+          "max_abs_error": 0.018971182177214288,
+          "mismatches": 512,
+          "first_mismatch": 0
+        },
+        "final_b_sigma": {
+          "pass_": false,
+          "max_abs_error": 0.016969674198321627,
+          "mismatches": 8,
+          "first_mismatch": 0
+        },
+        "final_P": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": false,
+          "max_abs_error": 70.87583106035254,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 1.0658141036401503e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": false,
+          "max_abs_error": 0.00047925341901589036,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_completion_pct": {
+          "pass_": false,
+          "max_abs_error": 0.004146027654485351,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": false,
+          "max_abs_error": 2.0,
+          "mismatches": 1,
+          "first_mismatch": 0
+        }
+      },
+      "failed_solve_replays": [
+        {
+          "step": 214,
+          "python_success": false,
+          "input_file": "step_0214_failure_01.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 542,
+          "python_success": false,
+          "input_file": "step_0542_failure_02.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 590,
+          "python_success": false,
+          "input_file": "step_0590_failure_03.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 593,
+          "python_success": false,
+          "input_file": "step_0593_failure_04.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 594,
+          "python_success": false,
+          "input_file": "step_0594_failure_05.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 597,
+          "python_success": false,
+          "input_file": "step_0597_failure_06.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 604,
+          "python_success": false,
+          "input_file": "step_0604_failure_07.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 610,
+          "python_success": false,
+          "input_file": "step_0610_failure_08.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 611,
+          "python_success": false,
+          "input_file": "step_0611_failure_09.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 613,
+          "python_success": false,
+          "input_file": "step_0613_failure_10.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 623,
+          "python_success": false,
+          "input_file": "step_0623_failure_11.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 626,
+          "python_success": false,
+          "input_file": "step_0626_failure_12.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 633,
+          "python_success": false,
+          "input_file": "step_0633_failure_13.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 635,
+          "python_success": false,
+          "input_file": "step_0635_failure_14.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 772,
+          "python_success": false,
+          "input_file": "step_0772_failure_15.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 774,
+          "python_success": false,
+          "input_file": "step_0774_failure_16.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 776,
+          "python_success": false,
+          "input_file": "step_0776_failure_17.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 1288,
+          "python_success": false,
+          "input_file": "step_1288_failure_18.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 1289,
+          "python_success": false,
+          "input_file": "step_1289_failure_19.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        },
+        {
+          "step": 1289,
+          "python_success": false,
+          "input_file": "step_1289_failure_20.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        }
+      ]
+    },
+    "critic_adapt": {
+      "trajectory_pass": true,
+      "pass": true,
+      "steps_python": 1963,
+      "steps_cpp": 1963,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": true,
+          "max_abs_error": 8.43769498715119e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_m": {
+          "pass_": true,
+          "max_abs_error": 1.021405182655144e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_next_m": {
+          "pass_": true,
+          "max_abs_error": 8.43769498715119e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_next_m": {
+          "pass_": true,
+          "max_abs_error": 1.021405182655144e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "X_ref_m": {
+          "pass_": true,
+          "max_abs_error": 9.325873406851315e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "Y_ref_m": {
+          "pass_": true,
+          "max_abs_error": 1.0658141036401503e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "s_progress_m": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "progress_m": {
+          "pass_": true,
+          "max_abs_error": 1.2434497875801753e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "cross_track_m": {
+          "pass_": true,
+          "max_abs_error": 2.220012368381319e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_psi": {
+          "pass_": true,
+          "max_abs_error": 4.676814491233472e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "e_vx": {
+          "pass_": true,
+          "max_abs_error": 3.0253577421035516e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "a": {
+          "pass_": true,
+          "max_abs_error": 2.6256774532384952e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "steering": {
+          "pass_": true,
+          "max_abs_error": 1.4765966227514582e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_a": {
+          "pass_": true,
+          "max_abs_error": 5.1486592766991635e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "du_delta": {
+          "pass_": true,
+          "max_abs_error": 1.6209256159527285e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reward": {
+          "pass_": true,
+          "max_abs_error": 1.4210854715202004e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_primary_success": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "solver_attempts": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_streak": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "invalid_plant_state": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_1": {
+          "pass_": true,
+          "max_abs_error": 4.440892098500626e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "q_5": {
+          "pass_": true,
+          "max_abs_error": 2.842170943040401e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "r_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_0": {
+          "pass_": true,
+          "max_abs_error": 1.2073542166035622e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_1": {
+          "pass_": true,
+          "max_abs_error": 8.86757334228605e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_2": {
+          "pass_": true,
+          "max_abs_error": 2.2117774278740399e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_3": {
+          "pass_": true,
+          "max_abs_error": 3.242917046009097e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_4": {
+          "pass_": true,
+          "max_abs_error": 4.2018655221909285e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_5": {
+          "pass_": true,
+          "max_abs_error": 2.0818333723582327e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_0": {
+          "pass_": true,
+          "max_abs_error": 3.019806626980426e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_1": {
+          "pass_": true,
+          "max_abs_error": 1.1435297153639112e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_2": {
+          "pass_": true,
+          "max_abs_error": 5.10702591327572e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_3": {
+          "pass_": true,
+          "max_abs_error": 1.176836406102666e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_4": {
+          "pass_": true,
+          "max_abs_error": 5.551115123125783e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_5": {
+          "pass_": true,
+          "max_abs_error": 6.661338147750939e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_6": {
+          "pass_": true,
+          "max_abs_error": 3.0253577421035516e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_7": {
+          "pass_": true,
+          "max_abs_error": 1.1435297153639112e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_8": {
+          "pass_": true,
+          "max_abs_error": 2.3425705819590803e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_9": {
+          "pass_": true,
+          "max_abs_error": 1.176836406102666e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_10": {
+          "pass_": true,
+          "max_abs_error": 2.220446049250313e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_11": {
+          "pass_": true,
+          "max_abs_error": 1.9984014443252818e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_12": {
+          "pass_": true,
+          "max_abs_error": 1.3128387266192476e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_13": {
+          "pass_": true,
+          "max_abs_error": 2.6867397195928788e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_14": {
+          "pass_": true,
+          "max_abs_error": 8.326672684688674e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_15": {
+          "pass_": true,
+          "max_abs_error": 2.1649348980190553e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "obs_16": {
+          "pass_": true,
+          "max_abs_error": 2.170486013142181e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_0": {
+          "pass_": true,
+          "max_abs_error": 3.0253577421035516e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_1": {
+          "pass_": true,
+          "max_abs_error": 6.869504964868156e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_2": {
+          "pass_": true,
+          "max_abs_error": 1.5709655798445965e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_3": {
+          "pass_": true,
+          "max_abs_error": 5.88418203051333e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_4": {
+          "pass_": true,
+          "max_abs_error": 8.43769498715119e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "state_5": {
+          "pass_": true,
+          "max_abs_error": 1.021405182655144e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_0": {
+          "pass_": true,
+          "max_abs_error": 3.0253577421035516e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_1": {
+          "pass_": true,
+          "max_abs_error": 6.869504964868156e-16,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_2": {
+          "pass_": true,
+          "max_abs_error": 1.5709655798445965e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_3": {
+          "pass_": true,
+          "max_abs_error": 5.88418203051333e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_4": {
+          "pass_": true,
+          "max_abs_error": 8.43769498715119e-15,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "next_state_5": {
+          "pass_": true,
+          "max_abs_error": 1.021405182655144e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "td": {
+          "pass_": true,
+          "max_abs_error": 2.0605739337042905e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "training_reward": {
+          "pass_": true,
+          "max_abs_error": 1.4210854715202004e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "critic_param_step_norm": {
+          "pass_": true,
+          "max_abs_error": 4.132743924856186e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_batch_size": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_update_applied": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_target": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "actor_advantage_horizon": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_0": {
+          "pass_": true,
+          "max_abs_error": 1.2073542166035622e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_1": {
+          "pass_": true,
+          "max_abs_error": 8.86757334228605e-12,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_2": {
+          "pass_": true,
+          "max_abs_error": 2.2117774278740399e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_3": {
+          "pass_": true,
+          "max_abs_error": 3.242917046009097e-11,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_4": {
+          "pass_": true,
+          "max_abs_error": 6.875779945403337e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "p_after_5": {
+          "pass_": true,
+          "max_abs_error": 2.0818333723582327e-09,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_6": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "mu_7": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_0": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_1": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_2": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_3": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_4": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_5": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_6": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "sigma_7": {
+          "pass_": true,
+          "max_abs_error": 1.3877787807814457e-17,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_0": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_3": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_4": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_5": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_6": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "latent_7": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b1": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b2": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_mu": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_W_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_b_sigma": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "final_P": {
+          "pass_": true,
+          "max_abs_error": 6.875779945403337e-10,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_total_reward": {
+          "pass_": true,
+          "max_abs_error": 9.094947017729282e-13,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": true,
+          "max_abs_error": 1.4210854715202004e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_solver_success_pct": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_completion_pct": {
+          "pass_": true,
+          "max_abs_error": 5.684341886080802e-14,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_training_samples": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        }
+      },
+      "failed_solve_replays": []
+    },
+    "full_adapt": {
+      "trajectory_pass": false,
+      "pass": false,
+      "steps_python": 1954,
+      "steps_cpp": 1957,
+      "reached_end": true,
+      "failure_terminal": false,
+      "checks": {
+        "X_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "Y_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "X_next_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "Y_next_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "X_ref_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "Y_ref_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "s_progress_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "progress_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "cross_track_m": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "e_psi": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "e_vx": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "a": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "steering": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "du_a": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "du_delta": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "reward": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "solver_success": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "solver_primary_success": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "solver_attempts": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "failure_streak": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "invalid_plant_state": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "reached_end": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "failure_terminal": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "terminated": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "truncated": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "q_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "r_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "r_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_8": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_9": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_10": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_11": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_12": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_13": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_14": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_15": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "obs_16": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "state_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "next_state_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "td": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "training_reward": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_param_step_norm": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "critic_param_step_norm": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_batch_size": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_update_applied": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_advantage": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_target": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "actor_advantage_horizon": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "p_after_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "mu_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "sigma_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_0": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_1": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_2": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_3": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_4": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_5": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_6": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "latent_7": {
+          "pass_": false,
+          "shape_cpp": [
+            1957
+          ],
+          "shape_python": [
+            1954
+          ]
+        },
+        "final_W1": {
+          "pass_": false,
+          "max_abs_error": 0.002273392032792948,
+          "mismatches": 1088,
+          "first_mismatch": 0
+        },
+        "final_b1": {
+          "pass_": false,
+          "max_abs_error": 0.0023122502825544036,
+          "mismatches": 64,
+          "first_mismatch": 0
+        },
+        "final_W2": {
+          "pass_": false,
+          "max_abs_error": 0.0010472502676361073,
+          "mismatches": 4092,
+          "first_mismatch": 0
+        },
+        "final_b2": {
+          "pass_": false,
+          "max_abs_error": 0.0016046320259402373,
+          "mismatches": 63,
+          "first_mismatch": 0
+        },
+        "final_W_mu": {
+          "pass_": false,
+          "max_abs_error": 0.010309246564988984,
+          "mismatches": 512,
+          "first_mismatch": 0
+        },
+        "final_b_mu": {
+          "pass_": false,
+          "max_abs_error": 0.01703171247840496,
+          "mismatches": 8,
+          "first_mismatch": 0
+        },
+        "final_W_sigma": {
+          "pass_": false,
+          "max_abs_error": 0.0011601992194969464,
+          "mismatches": 512,
+          "first_mismatch": 0
+        },
+        "final_b_sigma": {
+          "pass_": false,
+          "max_abs_error": 0.0021076546798108886,
+          "mismatches": 8,
+          "first_mismatch": 0
+        },
+        "final_P": {
+          "pass_": false,
+          "max_abs_error": 1741.8371415509082,
+          "mismatches": 4,
+          "first_mismatch": 1
+        },
+        "summary_total_reward": {
+          "pass_": false,
+          "max_abs_error": 15.93389080369434,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_discounted_cost_from_start": {
+          "pass_": false,
+          "max_abs_error": 0.008972587376042895,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_solver_success_pct": {
+          "pass_": false,
+          "max_abs_error": 0.10219724067449931,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_completion_pct": {
+          "pass_": false,
+          "max_abs_error": 0.01377605469868115,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_reached_end": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_failure_terminal": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_terminated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_truncated": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_actor_updates": {
+          "pass_": true,
+          "max_abs_error": 0.0,
+          "mismatches": 0,
+          "first_mismatch": null
+        },
+        "summary_critic_updates": {
+          "pass_": false,
+          "max_abs_error": 3.0,
+          "mismatches": 1,
+          "first_mismatch": 0
+        },
+        "summary_actor_training_samples": {
+          "pass_": false,
+          "max_abs_error": 3.0,
+          "mismatches": 1,
+          "first_mismatch": 0
+        }
+      },
+      "failed_solve_replays": [
+        {
+          "step": 297,
+          "python_success": false,
+          "input_file": "step_0297_failure_01.txt",
+          "cpp_success": false,
+          "same_status": true,
+          "evaluation_checks": {
+            "eval_f": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_gradient": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_g": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            },
+            "eval_jacobian": {
+              "pass_": true,
+              "max_abs_error": 0.0,
+              "mismatches": 0,
+              "first_mismatch": null
+            }
+          },
+          "evaluation_pass": true
+        }
+      ]
+    }
+  },
+  "atol": 1e-07,
+  "rtol": 1e-06
+}
