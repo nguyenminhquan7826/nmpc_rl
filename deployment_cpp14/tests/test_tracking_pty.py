@@ -247,6 +247,20 @@ class TrackingPTY(unittest.TestCase):
    self.assertNotEqual(r.returncode,0)
    self.assertIn('requires --confirm-disconnected',r.stderr)
    self.assertFalse((p/'out').exists())
+ def test_raised_bench_cli_rejects_unsafe_options(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   common=[str(EXE),*args,'--tracking-raised-bench','--tracking-bench-steps','2',
+           '--x0','0','--y0','0','--yaw0-deg','0','--duration','10']
+   for extra in [
+       ['--device','/dev/ttyACM0'],
+       ['--device','/dev/null','--confirm-raised-wheels-servo-off-cutoff-ready'],
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--mode','full_adapt'],
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--drive'],
+       ['--device','/dev/ttyACM0','--confirm-raised-wheels-servo-off-cutoff-ready','--tracking-bench-steps','3']]:
+    r=subprocess.run(common+extra,capture_output=True,text=True)
+    self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
+    self.assertFalse((p/'out').exists())
  def test_non_pty_rejected(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p)

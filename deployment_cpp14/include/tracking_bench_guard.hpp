@@ -1,0 +1,38 @@
+#pragma once
+#include "hardware_control.hpp"
+#include <cmath>
+namespace deployment {
+constexpr double bench_request_max=.10, bench_measured_max=.12;
+inline bool bench_command_ok(double speed,int servo) {
+  return std::isfinite(speed)&&speed>=0&&speed<=bench_request_max&&servo==75;
+}
+inline bool bench_wire_ok(const std::string &line,std::uint32_t seq) {
+  if(line==command_frame(seq,"STOP",0,75)||line==command_frame(seq,"ARM",0,75))return true;
+  const std::string prefix="CTL,1,"+std::to_string(seq)+",RUN,";
+  if(line.compare(0,prefix.size(),prefix)!=0)return false;
+  try {
+    const double speed=std::stod(line.substr(prefix.size()));
+    return bench_command_ok(speed,75)&&line==command_frame(seq,"RUN",speed,75);
+  } catch (...) {return false;}
+}
+inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
+  const auto d=static_cast<std::uint32_t>(a)-static_cast<std::uint32_t>(b);
+  return d<=0x7fffffffU?static_cast<std::int64_t>(d):static_cast<std::int64_t>(d)-4294967296LL;
+}
+inline double bench_count_speed(const Telemetry &t) {
+  return t.enc_interval_ms?t.delta_ticks*Config{}.metres_per_count/(t.enc_interval_ms*.001):NAN;
+}
+inline bool bench_sample_ok(const Telemetry &t) {
+  const double v=bench_count_speed(t);
+  return t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
+    std::isfinite(t.speed)&&std::isfinite(v)&&t.speed>=0&&t.speed<bench_measured_max&&
+    v>=0&&v<bench_measured_max&&std::abs(t.speed-v)<=.005&&
+    t.servo_deg==75&&t.pwm>=0&&std::isfinite(t.gyro_dps)&&
+    std::abs(t.gyro_dps*pi/180)<=.1;
+}
+inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
+  const auto dt=t.enc_ms-prev.enc_ms;
+  if(!dt||dt>100)return NAN;
+  return bench_tick_delta(t.total_ticks,prev.total_ticks)*Config{}.metres_per_count/(dt*.001);
+}
+}

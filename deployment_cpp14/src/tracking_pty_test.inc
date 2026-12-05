@@ -1,5 +1,5 @@
 // Included inside hardware_runner's private namespace.
-// Positive commands remain PTY-only. Real UART is neutral preflight only.
+// Real positive commands are restricted to the explicit raised-wheel bench.
 int run_tracking_pty(const Options &o, HardwareSession &session,
                      const ReferencePath &path, const Numbers &config) {
 #ifndef __linux__
@@ -8,18 +8,20 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
 #else
   const bool neutral=o.tracking_neutral_preflight;
   const bool hil=o.tracking_neutral_hil;
+  const bool bench=o.tracking_raised_bench;
   const bool rehearsal=o.tracking_bench_rehearsal;
-  const bool sync_guard=neutral||rehearsal;
+  const bool operator_gate=rehearsal||bench;
+  const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
-  if (hil || rehearsal) {
+  if (hil || operator_gate) {
     ensure(path.end()-path.start()>=1,"HIL requires a straight reference >=1m");
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
              "HIL requires straight reference at 0.1 m/s");
   }
   const std::string prefix="/dev/pts/";
-  if (!neutral) ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
+  if (!neutral&&!bench) ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
          o.device.size()>prefix.size() &&
          o.device.substr(prefix.size()).find_first_not_of("0123456789")==std::string::npos,
          "Tracking PTY test requires /dev/pts/N, never physical UART");
@@ -27,8 +29,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     return S_ISCHR(st.st_mode) && major(st.st_rdev)>=136 && major(st.st_rdev)<=143;
   };
   struct stat st{};
-  if (!neutral) ensure(::lstat(o.device.c_str(),&st)==0 && is_pty(st),
+  if (!neutral&&!bench) ensure(::lstat(o.device.c_str(),&st)==0 && is_pty(st),
          "Tracking PTY test requires a devpts slave");
+  auto is_bench_device=[](const struct stat &s){
+    return S_ISCHR(s.st_mode)&&major(s.st_rdev)==166&&minor(s.st_rdev)==0;
+  };
+  if(bench)ensure(o.device=="/dev/ttyACM0"&&::lstat(o.device.c_str(),&st)==0&&is_bench_device(st),
+      "Raised bench requires physical /dev/ttyACM0, not a link or PTY");
+  if(bench)ensure(integer(config,"N",1,200)==10&&scalar(config,"solve_budget_ms")==60&&
+      scalar(config,"ack_timeout_ms")==100&&scalar(config,"state_timeout_ms")==120,
+      "Raised bench requires verified N=10 and timing profile");
   ensure(scalar(config,"max_speed")==.15 &&
          config.at("state_lower").at(0)==.05 &&
          config.at("state_upper").at(0)==.15 &&
@@ -46,7 +56,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   copy_file(o.model,o.output+"/initial.model");
   copy_file(o.settings,o.output+"/settings.txt");
   copy_file(o.reference,o.output+"/reference.csv");
-  const char *source=hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
+  const char *source=bench?"raised_wheel_encoder":hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
   states<<"host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,physical_vx,physical_r,reported_servo,reported_pwm,reported_ticks\n";
   controls<<"host_s,source,proposal_index,planned_seq,packet_seq,enc_ms,imu_ms,success,reached,clipped,progress,cte,solve_ms,attempts,solver_status,max_violation,proposal_ms,speed_request,servo_request";
   for (const auto &name:{"state","reference","error","Q","R","P","control","applied"})
@@ -58,14 +68,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   transitions<<'\n';
   acks<<"host_s,seq,armed,reason,mcu_ms,last_seq,matched,wait_ms\n";
   for(auto *s:{&states,&controls,&transitions,&acks})s->precision(17);
-  Keyboard keyboard(rehearsal);
+  Keyboard keyboard(operator_gate);
   Serial port;
   port.open_device(o.device);
-  if (!neutral) ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
+  if (!neutral&&!bench) ensure(::fstat(port.fd,&st)==0 && is_pty(st) &&
          ::ttyname(port.fd) && o.device==::ttyname(port.fd),
          "Opened device is not the requested PTY slave");
   // Real device has a second, independent restriction in Serial::send.
+  if(bench)ensure(::fstat(port.fd,&st)==0&&is_bench_device(st),
+                   "Opened device is not the raised-bench UART");
   port.neutral_only=neutral;
+  port.bench_only=bench;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -130,9 +143,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   std::uint32_t fault_ack_ms=0;
   Telemetry fault_last{};
   bool fault_have_sample=false, operator_start=false, operator_stop=false;
+  double bench_arm_time=-1, bench_peak_speed=0,bench_peak_window=0,bench_peak_count=0;
+  Telemetry bench_last{};
+  bool bench_have_sample=false;
+  unsigned bench_stop_stable=0;
+  std::uint32_t bench_stop_ack_ms=0;
   auto faulting=[&](){return wire==WirePhase::FaultAck||wire==WirePhase::FaultSettling;};
   auto check_operator=[&](){
-    if (!rehearsal || operator_stop || faulting() || wire==WirePhase::Done) return;
+    if (!operator_gate || operator_stop || faulting() || wire==WirePhase::Done) return;
     bool request=false;
     if (keyboard.stop_requested(request)) operator_stop=true;
     if (request && wire==WirePhase::WaitHealthy && neutral_ready_samples>=3)
@@ -161,6 +179,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     servo>=45 && servo<=105 &&
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
+    if(bench&&action!="STOP") {
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo),
+             "Raised bench command admission rejected");
+      if(action=="ARM")bench_arm_time=now();
+      ensure(bench_arm_time>=0&&now()-bench_arm_time<2.5&&now()<o.duration,
+             "Raised bench active deadline");
+    }
     expected=++port.sequence;
     // The physical Serial::send gate independently rejects ANY non-neutral
     // frame in both real-UART test modes. Never send the virtual candidate.
@@ -219,6 +244,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             // Establish the first odometry baseline only after STOP ACK.
             odom=Odometry(odom_cfg);
             neutral_ready_samples=0;
+            bench_have_sample=false;
           }
         }
         gate_ack_ms=a.ms;
@@ -239,7 +265,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         const bool accepted=flow.acknowledge(a,now());
         if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
         else if (accepted) {
-          if (flow.phase()==TrackingPhase::Stop) stop_ack=true;
+          if (flow.phase()==TrackingPhase::Stop) {
+            stop_ack=true;bench_stop_ack_ms=a.ms;bench_stop_stable=0;
+          }
           if (hil) {
             // ACK refers to the real neutral frame only; advance the ideal
             // virtual actuator on the same transaction, not physical motion.
@@ -256,6 +284,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (!parse(line,t,status)) {
       if (wire==WirePhase::FaultSettling && line.compare(0,4,"TEL,")==0)
         fault_stable=0;
+      else if(bench&&!faulting()&&line.compare(0,4,"TEL,")==0)fail("bench_invalid_tel");
       return;
     }
     if (wire==WirePhase::FaultSettling) {
@@ -269,13 +298,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           !newer(t.enc_ms,fault_last.enc_ms)||!newer(t.imu_ms,fault_last.imu_ms))) return;
       if (fault_have_sample && (t.enc_ms-fault_last.enc_ms>100 ||
                                t.imu_ms-fault_last.imu_ms>100)) fault_stable=0;
+      const bool count_stopped=!bench ||
+        (fault_have_sample&&t.total_ticks==fault_last.total_ticks&&t.delta_ticks==0&&
+         t.enc_interval_ms>0&&t.enc_interval_ms<=100);
       fault_last=t;fault_have_sample=true;
       const bool healthy=t.protocol_version==2 && (t.flags&3)==3 &&
         t.system_status==5 && t.system_error==0 &&
         t.tx_ms-t.enc_ms<=100 && t.tx_ms-t.imu_ms<=100 &&
         t.imu_ms==t.read_end_ms && t.read_end_ms-t.read_start_ms<=100 &&
         (t.enc_ms-t.imu_ms<=50||t.imu_ms-t.enc_ms<=50);
-      const bool stopped=healthy && std::isfinite(t.speed) &&
+      const bool stopped=count_stopped && healthy && std::isfinite(t.speed) &&
         std::abs(t.speed)<=.01 && std::isfinite(t.gyro_dps) &&
         std::abs(t.gyro_dps*pi/180)<=.1 && t.servo_deg==75 && t.pwm==0;
       fault_stable=stopped?fault_stable+1:0;
@@ -308,6 +340,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     std::abs(t.gyro_dps*pi/180)>.1)) {
       fail("neutral_motion_or_output");return;
     }
+    if(bench) {
+      bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
+      bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
+      if(!bench_sample_ok(t)){fail("bench_speed_count_or_output_guard");return;}
+    }
     const bool accepted_sample=odom.update(t,status);
     const auto &observed=odom.pose();
     states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
@@ -320,6 +357,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
       if (odom.faulted()) fail("pty_odometry_fault");
       return;
+    }
+    if(bench) {
+      if(bench_have_sample) {
+        const double window=bench_window_speed(t,bench_last);
+        bench_peak_window=std::max(bench_peak_window,std::abs(window));
+        if(!std::isfinite(window)||window<0||window>=bench_measured_max) {
+          fail("bench_window_speed_guard");return;
+        }
+        if(flow.phase()==TrackingPhase::Stop&&stop_ack&&
+            newer(t.enc_ms,bench_stop_ack_ms)&&newer(t.read_start_ms,bench_stop_ack_ms))
+          bench_stop_stable=(t.delta_ticks==0&&t.total_ticks==bench_last.total_ticks&&
+                            t.speed==0&&t.pwm==0)?bench_stop_stable+1:0;
+        if((wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&window>.01) {
+          fail("bench_not_stationary");return;
+        }
+      }
+      bench_last=t;bench_have_sample=true;
     }
     last_sample=now();
     const auto &pose=odom.pose();
@@ -335,12 +389,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (sync_guard && neutral_ready_samples<3) {
         ++neutral_ready_samples;
         if (neutral_ready_samples<3) return;
-        if (rehearsal) {
+        if (operator_gate) {
           events<<now()<<",operator_ready,0\n";events.flush();
-          std::cerr<<"PTY bench rehearsal ready: press r to ARM, q to abort.\n";
+          std::cerr<<(bench?"Raised wheels only":"PTY bench rehearsal")
+                   <<" ready: press r to ARM, q to abort.\n";
         }
       }
-      if (rehearsal && !operator_start) return;
+      if (operator_gate && !operator_start) return;
       if (operator_stop || interrupted) {fail("operator_abort");return;}
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
@@ -455,6 +510,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         selected_arrival=arrival;
       }
       if (flow.phase()==TrackingPhase::Stopped) {
+        if(bench&&bench_stop_stable<3){fail("bench_stop_count_not_confirmed");return;}
         stationary=true;port.stop_confirmed=true;wire=WirePhase::Done;
       }
     }
@@ -472,7 +528,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         check_operator();
         if (operator_stop) fail("operator_abort");
         else if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
-        else if (neutral && wire==WirePhase::Sync && now()-sent>.1 &&
+        else if (bench&&bench_arm_time>=0&&now()-bench_arm_time>=2.5&&
+                 flow.phase()!=TrackingPhase::Stop)fail("bench_active_timeout");
+        else if (sync_guard && wire==WirePhase::Sync && now()-sent>.1 &&
                  sync_attempts<3) {
           ++sync_attempts;emit("STOP",0,75);
         } else if ((wire==WirePhase::Sync || wire==WirePhase::ArmAck) &&
@@ -580,6 +638,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
+        if(bench&&!bench_command_ok(command.speed,command.servo)) {
+          fail("bench_command_limit");continue;
+        }
         // Include the preceding feedback/learning and all proposal work.
         // Reserve the existing 20 ms serial write window, not only solve time.
         check_operator();
@@ -610,6 +671,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   summary<<"test_only=1\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
          <<"\nlogged_transitions="<<logged_transitions
+         <<"\nraised_wheel_bench="<<bench
+         <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
+         <<"\nbench_peak_count_speed_mps="<<bench_peak_count
+         <<"\nbench_peak_window_speed_mps="<<bench_peak_window
+         <<"\nbench_stop_count_samples="<<bench_stop_stable
          <<"\nbench_rehearsal="<<rehearsal
          <<"\noperator_start="<<operator_start
          <<"\nfault_stop_stationary_samples="<<fault_stable
@@ -638,13 +704,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nactor_updates="<<session.actor_updates()
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
-  if (neutral)
-    std::cerr<<(hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
+  if (neutral||bench)
+    std::cerr<<(bench?"Raised-wheel bench: ":hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
              <<(hil?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
              <<", summary="<<o.output<<"/summary.txt\n";
   return reason=="completed" && stationary && stop_ack &&
       (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
                     session.actor_updates()==0 && session.critic_updates()==0)) &&
-      (!hil || flow.transitions()==o.tracking_pty_steps) ? 0:2;
+      (!(hil||bench) || flow.transitions()==o.tracking_pty_steps) ? 0:2;
 #endif
 }

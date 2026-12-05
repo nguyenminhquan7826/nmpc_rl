@@ -1,6 +1,7 @@
 #include "hardware_session.hpp"
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"
+#include "tracking_bench_guard.hpp"
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
@@ -32,6 +33,7 @@ double seconds(Clock::time_point t) {
 struct Serial {
   int fd = -1;
   bool drive = false, owned = false, stop_confirmed = false, neutral_only = false;
+  bool bench_only=false;
   std::uint32_t sequence = 0;
   std::ofstream *tx = nullptr;
   ~Serial() {
@@ -70,10 +72,15 @@ struct Serial {
              line==command_frame(sequence,"ARM",0,75) ||
              line==command_frame(sequence,"RUN",0,75),
              "Neutral serial gate rejected command");
+    if (bench_only) ensure(bench_wire_ok(line,sequence),"Bench serial gate rejected command");
+    const bool stop=line==command_frame(sequence,"STOP",0,75);
+    const std::string frame=bench_only&&stop?"\r\n"+line:line;
     std::size_t n = 0;
     auto start = Clock::now();
-    while (n < line.size()) {
-      auto k = ::write(fd, line.data() + n, line.size() - n);
+    while (n < frame.size()) {
+      ensure(seconds(start)<.02,"Serial write deadline");
+      if (bench_only && !stop) ensure(!interrupted,"Bench interrupted");
+      auto k = ::write(fd, frame.data() + n, frame.size() - n);
       if (k > 0)
         n += static_cast<std::size_t>(k);
       else {
@@ -85,7 +92,7 @@ struct Serial {
       }
     }
     if (tx) {
-      *tx << line;
+      *tx << frame;
       tx->flush();
       ensure(bool(*tx), "TX log write failed");
     }
@@ -146,7 +153,8 @@ struct Options {
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false, tracking_neutral_preflight = false;
   bool confirm_disconnected = false, tracking_neutral_hil = false;
-  bool tracking_bench_rehearsal = false;
+  bool tracking_bench_rehearsal = false, tracking_raised_bench=false;
+  bool confirm_raised_bench=false, bench_steps_set=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -157,6 +165,12 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--tracking-raised-bench") {
+      o.tracking_raised_bench=true;continue;
+    }
+    if (a == "--confirm-raised-wheels-servo-off-cutoff-ready") {
+      o.confirm_raised_bench=true;continue;
+    }
     if (a == "--tracking-bench-rehearsal") {
       o.tracking_bench_rehearsal = true;
       continue;
@@ -220,7 +234,10 @@ Options options(int argc, char **argv) {
         o.discard_ms = n;
       else if (a == "--start-timeout")
         o.start_timeout = n;
-      else if (a == "--tracking-pty-steps") {
+      else if (a == "--tracking-bench-steps") {
+        ensure(n>=1 && n<=2 && std::floor(n)==n,"Bench permits only 1 or 2 tracking steps");
+        o.tracking_pty_steps=static_cast<unsigned>(n);o.bench_steps_set=true;
+      } else if (a == "--tracking-pty-steps") {
         ensure(n>=1 && n<=1000 && std::floor(n)==n,"Invalid PTY step count");
         o.tracking_pty_steps=static_cast<unsigned>(n);
         o.tracking_pty_steps_set=true;
@@ -231,6 +248,16 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
+  ensure(o.confirm_raised_bench==o.tracking_raised_bench,
+         "Raised bench requires --confirm-raised-wheels-servo-off-cutoff-ready");
+  ensure(!o.bench_steps_set||o.tracking_raised_bench,"Bench steps require raised bench");
+  if(o.tracking_raised_bench)
+    ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
+           !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
+           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&o.bench_steps_set&&o.tracking_pty_steps<=2&&
+           o.duration<=10&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
+           !o.model.empty()&&!o.settings.empty()&&!o.reference.empty()&&!o.output.empty(),
+           "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-2 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
          (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
           o.tracking_pty_steps<=8 && o.duration<=10),
@@ -307,6 +334,8 @@ int main(int argc, char **argv) {
                    "Use --keyboard for explicit drive. No replay drive.\n"
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
+                   "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
+                   "Requires explicit pose/inputs, --tracking-bench-steps 1 or 2, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
                    "Add --tracking-neutral-hil for virtual dynamics with real neutral ACKs.\n"
                    "Explicit model/settings/reference/output/device required. Motor and servo OFF.\n";
@@ -334,7 +363,7 @@ int main(int argc, char **argv) {
     ensure(!o.drive || !tracking_only,
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(model, config, path, modes.at(o.mode), o.seed);
-    if (o.tracking_pty_test || o.tracking_neutral_preflight)
+    if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
     const double tracking_max = config.at("state_upper").at(0);

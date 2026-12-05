@@ -1,4 +1,5 @@
 #include "tracking_flow.hpp"
+#include "tracking_bench_guard.hpp"
 #include <cassert>
 #include <iostream>
 using namespace deployment;
@@ -33,6 +34,23 @@ static void start(TrackingFlow &f,HardwareSession &s) {
 }
 int main(int argc,char **argv) {
   assert(argc==4);
+  assert(bench_wire_ok(command_frame(7,"ARM",0,75),7));
+  assert(bench_wire_ok(command_frame(7,"STOP",0,75),7));
+  assert(bench_wire_ok(command_frame(7,"RUN",.10,75),7));
+  assert(!bench_wire_ok(command_frame(7,"RUN",.100001,75),7));
+  assert(!bench_wire_ok(command_frame(7,"RUN",.05,76),7));
+  assert(!bench_wire_ok(command_frame(8,"RUN",.05,75),7));
+  assert(!bench_command_ok(NAN,75));
+  auto a=tel(1,1000,0);a.enc_interval_ms=10;
+  assert(bench_sample_ok(a));
+  auto b=a;b.enc_ms=1040;b.total_ticks=40;b.delta_ticks=10;
+  b.speed=bench_count_speed(b);
+  assert(bench_sample_ok(b));
+  assert(std::abs(bench_window_speed(b,a)-b.speed)<1e-12);
+  b.speed=.119;assert(!bench_sample_ok(b));
+  b.delta_ticks=15;b.speed=bench_count_speed(b);assert(!bench_sample_ok(b));
+  b.enc_ms=1000;assert(!std::isfinite(bench_window_speed(b,a)));
+  assert(bench_tick_delta(INT32_MIN,INT32_MAX)==1);
   auto m=read_numbers(argv[1],"AC_MODEL_V1"),
        c=read_numbers(argv[3],"NMPC_HARDWARE_V1");
   c["state_lower"][0]=.05;
