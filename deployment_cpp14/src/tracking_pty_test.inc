@@ -36,9 +36,35 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.neutral_only=neutral;
   port.tx=&tx;
   port.drive=true;
-  ::tcflush(port.fd,TCIFLUSH);
   std::signal(SIGINT,signal_handler);
   std::signal(SIGTERM,signal_handler);
+  ensure(::tcflush(port.fd,TCIFLUSH)==0,"Initial serial flush failed");
+  // A real USB/UART adapter can release an old FIFO after opening.
+  // Drain only before synchronization, with actuator power disconnected.
+  // Preserve bytes separately for diagnosis; never feed them into odometry.
+  std::size_t startup_discarded_bytes=0;
+  if (neutral) {
+    std::ofstream discarded(o.output+"/startup_discard.log",std::ios::binary);
+    ensure(bool(discarded),"Cannot create startup discard log");
+    const auto start=Clock::now();
+    while (!interrupted && seconds(start)<o.discard_ms*.001) {
+      pollfd p{port.fd,POLLIN,0};
+      const int ready=::poll(&p,1,5);
+      if (ready<0 && errno==EINTR) continue;
+      ensure(ready>=0 && !(p.revents&(POLLERR|POLLHUP|POLLNVAL)),
+             "Serial disconnected during startup drain");
+      if (p.revents&POLLIN) {
+        char bytes[2048];const auto n=::read(port.fd,bytes,sizeof(bytes));
+        if (n<0 && (errno==EINTR||errno==EAGAIN)) continue;
+        ensure(n>0,"Startup read failed");
+        discarded.write(bytes,n);
+        startup_discarded_bytes+=static_cast<std::size_t>(n);
+      }
+    }
+    ensure(bool(discarded),"Startup discard log failed");
+    ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
+    ensure(!interrupted,"Interrupted before synchronization");
+  }
   TrackingFlow flow(session);
   TrackingSlots slots(session.period());
   Config odom_cfg;
@@ -61,7 +87,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   double selected_arrival=0;
   bool neutral_wait_ack=false, neutral_acked=false, neutral_stopping=false;
   std::uint32_t neutral_ack_ms=0;
-  unsigned neutral_stable=0, sync_attempts=1;
+  unsigned neutral_stable=0, sync_attempts=1, neutral_ready_samples=0;
+  std::size_t neutral_pre_sync_ignored=0, neutral_pre_gate_ignored=0;
+  std::string odometry_status="none";
   std::size_t neutral_transitions=0;
   double neutral_ack_max_ms=0, neutral_stop_begin=0;
   bool stop_ack=false, stationary=false;
@@ -108,7 +136,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (a.reason!=0 || a.armed!=arm || (arm && a.last_seq!=a.seq)) {
           fail("initial_ack_rejected");return;
         }
-        if (!arm) port.sequence=a.last_seq;
+        if (!arm) {
+          port.sequence=a.last_seq;
+          if (neutral) {
+            // Establish the first odometry baseline only after STOP ACK.
+            odom=Odometry(odom_cfg);
+            neutral_ready_samples=0;
+          }
+        }
         gate_ack_ms=a.ms;
         wire=arm?WirePhase::PostArm:WirePhase::WaitHealthy;
         last_sample=now();
@@ -133,6 +168,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (wire==WirePhase::FaultAck || wire==WirePhase::Done) return;
     Telemetry t{};std::string status;
     if (!parse(line,t,status)) return;
+    if (neutral && wire==WirePhase::Sync) {
+      ++neutral_pre_sync_ignored;return;
+    }
+    if (neutral && wire==WirePhase::WaitHealthy && !after(t)) {
+      ++neutral_pre_gate_ignored;return;
+    }
     if (t.protocol_version!=2 || (t.flags&3)!=3 ||
         t.system_status!=5 || t.system_error!=0 ||
         t.tx_ms-t.enc_ms>100 || t.tx_ms-t.imu_ms>100 ||
@@ -142,7 +183,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
       fail("tracking_speed_outside_domain");return;
     }
+    // During post-ARM acquisition, reject stale pre-ACK samples from
+    // odometry only after the raw health/speed checks above.
+    if (neutral && wire==WirePhase::PostArm && !after(t)) {
+      ++neutral_pre_gate_ignored;return;
+    }
     if (!odom.update(t,status)) {
+      odometry_status=status;
+      events<<now()<<",odometry_rejected,"<<t.sequence<<','<<t.enc_ms
+            <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
       if (odom.faulted()) fail("pty_odometry_fault");
       return;
     }
@@ -157,6 +206,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
+      if (neutral && ++neutral_ready_samples<3) return;
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
       if (neutral) {
@@ -338,6 +388,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   session.cancel();
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
   summary<<"test_only=1\nneutral_preflight="<<neutral
+         <<"\nstartup_discarded_read_bytes="<<startup_discarded_bytes
+         <<"\nneutral_pre_sync_ignored="<<neutral_pre_sync_ignored
+         <<"\nneutral_pre_gate_ignored="<<neutral_pre_gate_ignored
+         <<"\nneutral_ready_samples="<<neutral_ready_samples
+         <<"\nodometry_status="<<odometry_status
          <<"\nneutral_ack_max_ms="<<neutral_ack_max_ms
          <<"\nreason="<<reason
          <<"\nstartup_runs="<<startup_runs<<"\ntracking_runs="<<tracking_runs
@@ -353,6 +408,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nactor_updates="<<session.actor_updates()
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
+  if (neutral)
+    std::cerr<<"Neutral preflight: "<<reason<<", transitions="
+             <<neutral_transitions<<", stop_ack="<<stop_ack
+             <<", summary="<<o.output<<"/summary.txt\n";
   return reason=="completed" && stationary && stop_ack &&
       (!neutral || (neutral_transitions==o.tracking_pty_steps &&
                     session.actor_updates()==0 && session.critic_updates()==0)) ? 0:2;

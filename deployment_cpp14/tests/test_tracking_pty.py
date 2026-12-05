@@ -128,7 +128,13 @@ class TrackingPTY(unittest.TestCase):
       req,act=int(f[2]),f[3];actions.append(act)
       if act=='STOP':
        armed=False;speed=0;servo=75
-       if next_tel is None:next_tel=now+.025
+       if next_tel is None:
+        next_tel=now+.025
+        if neutral:
+         # Reordered valid old samples before STOP ACK would previously
+         # poison odometry. A later stale sample follows that ACK too.
+         for old_seq,old_ms in [(9000,900000),(8999,899960)]:
+          os.write(master,wire(f'TEL,2,{old_seq},{old_ms},{old_seq},{old_ms},0,0,0,75,0,{old_seq},{old_ms-2},0,0,0,0,34,3,0,0,0,0,{old_ms-7},{old_ms-2},10,5,0'))
       elif act=='ARM':armed=True;last=req
       elif act=='RUN':
        self.assertTrue(armed)
@@ -137,6 +143,9 @@ class TrackingPTY(unittest.TestCase):
         self.assertEqual(speed,0)
         self.assertEqual(servo,75)
       os.write(master,wire(f'ACK,1,{req},{int(armed)},0,{ms+2},{last}'))
+      if neutral and len(actions)==1 and act=='STOP':
+       old_ms=ms-40;old_seq=9999
+       os.write(master,wire(f'TEL,2,{old_seq},{old_ms},{old_seq},{old_ms},0,0,0,75,0,{old_seq},{old_ms-2},0,0,0,0,34,3,0,0,0,0,{old_ms-7},{old_ms-2},10,5,0'))
      time.sleep(.0005)
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
@@ -152,7 +161,12 @@ class TrackingPTY(unittest.TestCase):
     self.assertEqual(summary['stationary_confirmed'],'1')
     self.assertEqual(summary['actor_updates'],'0')
     self.assertEqual(summary['critic_updates'],'0')
-    if neutral:self.assertLess(float(summary['tracking_phase_trim_sum_ms']),-25)
+    if neutral:
+     self.assertLess(float(summary['tracking_phase_trim_sum_ms']),-25)
+     self.assertEqual(summary['neutral_pre_sync_ignored'],'2')
+     self.assertEqual(summary['neutral_pre_gate_ignored'],'1')
+     self.assertEqual(summary['neutral_ready_samples'],'3')
+     self.assertEqual(summary['odometry_status'],'none')
     else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),25)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
