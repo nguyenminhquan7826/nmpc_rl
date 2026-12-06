@@ -295,6 +295,9 @@ class TrackingPTY(unittest.TestCase):
       self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
       self.assertEqual(r['success'],'1')
       self.assertEqual(r['clipped'],'0')
+      self.assertEqual(int(r['servo_request']),75)
+      self.assertAlmostEqual(float(r['control1']),0.,places=6)
+      self.assertEqual(float(r['applied1']),0.)
       self.assertLessEqual(float(r['speed_request']),.1)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
