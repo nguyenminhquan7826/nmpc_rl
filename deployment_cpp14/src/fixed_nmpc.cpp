@@ -183,7 +183,7 @@ std::vector<double> FixedNmpc::predict(const std::vector<double> &state,
     require(std::isfinite(v), "Nonfinite prediction result");
   return result;
 }
-Values FixedNmpc::evaluate_and_solve(double first_accel_upper) {
+Values FixedNmpc::evaluate_and_solve(double first_accel_upper, bool lock_steering) {
   auto ev = evaluation_(std::vector<DM>{DM(data_.at("guess")), DM(parameters_)});
   Values out{
       {"parameters", parameters_},
@@ -199,7 +199,7 @@ Values FixedNmpc::evaluate_and_solve(double first_accel_upper) {
       {"max_violation", {std::numeric_limits<double>::infinity()}},
       {"control", {}},
       {"shifted", {}}};
-  auto upper = upper_;
+  auto lower = lower_, upper = upper_;
   const auto first = static_cast<std::size_t>(6 * n_);
 
   if (std::isnan(first_accel_upper) ||
@@ -221,10 +221,29 @@ Values FixedNmpc::evaluate_and_solve(double first_accel_upper) {
     }
   }
 
+  // Raised-wheel straight bench has no steering actuator authority.
+  // Lock all horizon steering inputs, not only the transmitted command.
+  // Do not modify stored bounds or normal NMPC modes.
+  if (lock_steering) {
+    const double prev = data_.at("previous")[1];
+    const double dlo = data_.at("du_lower")[1], dhi = data_.at("du_upper")[1];
+    if (dlo > 0 || dhi < 0 || -prev < dlo || -prev > dhi) {
+      status_ = "infeasible_locked_steering_rate";
+      return out;
+    }
+    for (int i = 0; i < n_; ++i) {
+      const auto j = first + 2 * static_cast<std::size_t>(i) + 1;
+      if (lower[j] > 0 || upper[j] < 0) {
+        status_ = "infeasible_locked_steering_bound";
+        return out;
+      }
+      lower[j] = upper[j] = 0;
+    }
+  }
   try {
     auto sol = solver_(casadi::DMDict{{"x0", DM(data_.at("guess"))},
                                       {"p", DM(parameters_)},
-                                      {"lbx", DM(lower_)},
+                                      {"lbx", DM(lower)},
                                       {"ubx", DM(upper)},
                                       {"lbg", DM(glower_)},
                                       {"ubg", DM(gupper_)}});
@@ -240,7 +259,7 @@ Values FixedNmpc::evaluate_and_solve(double first_accel_upper) {
         violation = std::max(violation, std::max(lo[i] - v[i], v[i] - hi[i]));
       }
     };
-    check(z, lower_, upper);
+    check(z, lower, upper);
     check(g, glower_, gupper_);
     out["max_violation"] = {violation};
     out["solution"] = z;
