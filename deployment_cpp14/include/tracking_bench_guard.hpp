@@ -4,6 +4,16 @@
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
 constexpr int bench_servo_min=70, bench_servo_max=80;
+// First ground test: encoder/IMU odometry envelope, not an independent
+// position or collision detector. Physical cutoff and clear space required.
+inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0) {
+  const double dx=p.x-x0, dy=p.y-y0;
+  const double along=std::cos(yaw0)*dx+std::sin(yaw0)*dy;
+  const double lateral=-std::sin(yaw0)*dx+std::cos(yaw0)*dy;
+  const double yaw=std::atan2(std::sin(p.yaw-yaw0),std::cos(p.yaw-yaw0));
+  return std::isfinite(along)&&std::isfinite(lateral)&&std::isfinite(yaw)&&
+         along>=-.01&&along<=.25&&std::abs(lateral)<=.05&&std::abs(yaw)<=.15;
+}
 inline bool bench_servo_ok(int servo,bool allow_steering=false) {
   return allow_steering ? servo>=bench_servo_min&&servo<=bench_servo_max : servo==75;
 }
