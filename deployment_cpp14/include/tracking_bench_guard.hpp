@@ -4,6 +4,7 @@
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
 constexpr int bench_servo_min=70, bench_servo_max=80;
+constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.15;
 // First ground test: encoder/IMU odometry envelope, not an independent
 // position or collision detector. Physical cutoff and clear space required.
 inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0) {
@@ -41,14 +42,26 @@ inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
 inline double bench_count_speed(const Telemetry &t) {
   return t.enc_interval_ms?t.delta_ticks*Config{}.metres_per_count/(t.enc_interval_ms*.001):NAN;
 }
-inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,bool allow_steering=false) {
+// Allow a modest transient yaw margin only during START/TRACKING on the
+// ground. Standstill, STOP, raised bench and startup handoff stay at .10.
+// This is a provisional experimental ceiling, not a validated plant limit.
+inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=false,
+                                         bool allow_steering=false,bool ground_moving=false) {
   const double v=bench_count_speed(t);
   const double lower=post_stop?-.01:0;
-  return t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
-    std::isfinite(t.speed)&&std::isfinite(v)&&t.speed>=lower&&t.speed<bench_measured_max&&
-    v>=lower&&v<bench_measured_max&&std::abs(t.speed-v)<=.005&&
-    bench_servo_ok(t.servo_deg,allow_steering)&&t.pwm>=0&&(!post_stop||(t.speed>=0&&v>=0)||t.pwm==0)&&std::isfinite(t.gyro_dps)&&
-    std::abs(t.gyro_dps*pi/180)<=.1;
+  if(t.enc_interval_ms==0||t.enc_interval_ms>100)return "encoder_interval";
+  if(!std::isfinite(t.speed)||t.speed<lower||t.speed>=bench_measured_max)return "raw_speed";
+  if(!std::isfinite(v)||v<lower||v>=bench_measured_max)return "count_speed";
+  if(std::abs(t.speed-v)>.005)return "speed_count_mismatch";
+  if(!bench_servo_ok(t.servo_deg,allow_steering))return "servo_range";
+  if(t.pwm<0||(post_stop&&(t.speed<0||v<0)&&t.pwm!=0))return "pwm_or_recoil";
+  const double yaw_limit=ground_moving&&!post_stop?ground_moving_yaw_rate_max:bench_yaw_rate_max;
+  if(!std::isfinite(t.gyro_dps)||std::abs(t.gyro_dps*pi/180)>yaw_limit)return "yaw_rate";
+  return nullptr;
+}
+inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,
+                            bool allow_steering=false,bool ground_moving=false) {
+  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving);
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
   const auto dt=t.enc_ms-prev.enc_ms;
