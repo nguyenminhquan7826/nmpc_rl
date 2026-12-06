@@ -60,6 +60,16 @@ int main(int argc, char **argv) {
   sample.gyro_dps=0;
   sample.delta_ticks=15;sample.speed=bench_count_speed(sample);
   assert(!bench_sample_ok(sample,false,true,true));
+  assert(bench_sample_ok(sample,false,true,true,true));
+  assert(!bench_sample_ok(sample,true,true,true,true));
+  assert(!bench_sample_ok(sample,false,true,false,true));
+  assert(ground_speed_windows_ok(52*Config{}.metres_per_count/.04,95*Config{}.metres_per_count/.08,true));
+  assert(!ground_speed_windows_ok(.121,.10,true));
+  assert(!ground_speed_windows_ok(.10,.121,true));
+  assert(!ground_speed_windows_ok(.10,NAN,true));
+  assert(!ground_speed_windows_ok(.10,.10,false));
+  sample.delta_ticks=16;sample.speed=bench_count_speed(sample);
+  assert(!bench_sample_ok(sample,false,true,true,true));
   sample.delta_ticks=7;sample.speed=bench_count_speed(sample)+.01;
   assert(std::string(bench_sample_violation(sample,false,true,true))=="speed_count_mismatch");
   sample.speed=bench_count_speed(sample);sample.servo_deg=81;
