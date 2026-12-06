@@ -130,7 +130,11 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True)
  def test_bench_rehearsal_corrupt_after_arm(self):
   self.free_running(False,rehearsal=True,corrupt_after_arm=True)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False):
+ def test_bench_velocity80(self):
+  self.free_running(False,rehearsal=True,velocity80=True)
+ def test_bench_velocity80_corrupt_after_arm(self):
+  self.free_running(False,rehearsal=True,velocity80=True,corrupt_after_arm=True)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -138,12 +142,13 @@ class TrackingPTY(unittest.TestCase):
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
-   steps=10 if rehearsal else 8 if hil else 32
+   steps=5 if velocity80 else 10 if rehearsal else 8 if hil else 32
    keys=pty.openpty() if rehearsal else None
    key_sent=False
    transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
    if hil:transport.append('--tracking-neutral-hil')
    if rehearsal:transport+=['--tracking-bench-rehearsal','--x0','0','--y0','0','--yaw0-deg','0']
+   if velocity80:transport.append('--bench-velocity80')
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
      *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
      stdin=keys[1] if rehearsal else None,
@@ -170,6 +175,13 @@ class TrackingPTY(unittest.TestCase):
        reported=-.0084;delta_ticks=-1;coast_next=1
       elif coast_next==1:
        total_ticks-=1;coast_next=0
+      elif velocity80 and armed and speed>0:
+       # Synthetic physically consistent counts; distinct 10ms and 80ms
+       # velocities in tracking. No actual actuator is connected.
+       d=3.141592653589793*.065*(13/38)/(11*4*19)
+       delta_ticks=10 if speed>=.07 else round(speed*.01/d)
+       reported=round(delta_ticks*d/.01,4)
+       total_ticks+=4*delta_ticks+(2 if speed>=.07 else 0)
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
        f'{servo},0,{seq},{ms-2},0,0,0,0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
@@ -263,7 +275,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['odometry_status'],'none')
     else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),5 if rehearsal else 25)
     if rehearsal:
-     self.assertEqual(summary['requested_tracking_steps'],'10')
+     self.assertEqual(summary['requested_tracking_steps'],str(steps))
      self.assertEqual(summary['bench_rehearsal'],'1')
      self.assertEqual(summary['operator_start'],'1')
      self.assertEqual(summary['bench_stop_count_samples'],'3')
@@ -273,6 +285,17 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(actions.count('STOP'),2)
      events=(p/'out/events.csv').read_text()
      self.assertIn(',bench_stop_wait_counts,',events)
+    if velocity80:
+     self.assertEqual(summary['bench_velocity_window_ms'],'80')
+     with (p/'out/tracking_velocity.csv').open() as f:vel={r['packet_seq']:r for r in csv.DictReader(f)}
+     with (p/'out/tracking_control.csv').open() as f:controls=list(csv.DictReader(f))
+     self.assertEqual(len(controls),steps)
+     self.assertTrue(any(abs(float(r['state0'])-float(vel[r['packet_seq']]['raw_vx']))>1e-4 for r in controls))
+     for r in controls:
+      self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
+      self.assertEqual(r['success'],'1')
+      self.assertEqual(r['clipped'],'0')
+      self.assertLessEqual(float(r['speed_request']),.1)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
