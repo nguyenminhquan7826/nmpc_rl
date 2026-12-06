@@ -11,6 +11,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool bench=o.tracking_raised_bench;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
+  const bool use_v80=o.bench_velocity80;
+  const bool count_guard=bench || (rehearsal && use_v80);
   const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
@@ -110,7 +112,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,.05,.15,operator_gate);
+  TrackingFlow flow(session,.05,.15,operator_gate,use_v80);
+  velocity_shadow::VelocityShadow estimator;
+  std::ofstream velocity_log;
+  if(use_v80) {
+    velocity_log.open(o.output+"/tracking_velocity.csv");
+    ensure(bool(velocity_log),"Cannot create velocity log");
+    velocity_log<<"packet_seq,enc_ms,raw_vx,v80,valid,reset\n"<<std::setprecision(17);
+  }
   TrackingSlots slots(session.period());
   Config odom_cfg;
   odom_cfg.gyro_sign=1;
@@ -289,6 +298,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     Telemetry t{};std::string status;
     if (!parse(line,t,status)) {
       if (line.compare(0,4,"TEL,")!=0) return;
+      if(use_v80) estimator.clear();
       last_tel_parse_error=status;
       if (wire==WirePhase::FaultSettling) {
         fault_stable=0;
@@ -331,7 +341,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           !newer(t.enc_ms,fault_last.enc_ms)||!newer(t.imu_ms,fault_last.imu_ms))) return;
       if (fault_have_sample && (t.enc_ms-fault_last.enc_ms>100 ||
                                t.imu_ms-fault_last.imu_ms>100)) fault_stable=0;
-      const bool count_stopped=!bench ||
+      const bool count_stopped=!count_guard ||
         (fault_have_sample&&t.total_ticks==fault_last.total_ticks&&t.delta_ticks==0&&
          t.enc_interval_ms>0&&t.enc_interval_ms<=100);
       fault_last=t;fault_have_sample=true;
@@ -383,7 +393,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     std::abs(t.gyro_dps*pi/180)>.1)) {
       fail("neutral_motion_or_output");return;
     }
-    if(bench) {
+    if(count_guard) {
       bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
       if(!bench_sample_ok(t,post_stop)){fail("bench_speed_count_or_output_guard");return;}
@@ -395,13 +405,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
           <<','<<t.pwm<<','<<t.total_ticks<<'\n';
     if (!accepted_sample) {
+      if(use_v80) estimator.clear();
       odometry_status=status;
       events<<now()<<",odometry_rejected,"<<t.sequence<<','<<t.enc_ms
             <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
       if (odom.faulted()) fail("pty_odometry_fault");
       return;
     }
-    if(bench) {
+    if(count_guard) {
       if(bench_have_sample) {
         const double window=bench_window_speed(t,bench_last);
         bench_peak_window=std::max(bench_peak_window,std::abs(window));
@@ -416,6 +427,18 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
       }
       bench_last=t;bench_have_sample=true;
+    }
+    double model_vx=NAN;
+    if(use_v80) {
+      const auto e=estimator.update(t);
+      model_vx=e.v80;
+      velocity_log<<t.sequence<<','<<t.enc_ms<<','<<t.speed<<',';
+      if(std::isfinite(model_vx)) velocity_log<<model_vx;
+      velocity_log<<','<<e.valid<<','<<e.reset<<'\n';
+      velocity_log.flush();ensure(bool(velocity_log),"Velocity log failed");
+      if(wire==WirePhase::WaitHealthy && !std::isfinite(model_vx)) {
+        neutral_ready_samples=0;operator_start=false;
+      }
     }
     last_sample=now();
     const auto &pose=odom.pose();
@@ -470,14 +493,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                    <<" ready: press r to ARM, q to abort.\n";
         }
       }
+      if (use_v80 && (!std::isfinite(model_vx) || std::abs(model_vx)>.01)) return;
       if (operator_gate && !operator_start) return;
       if (operator_stop || interrupted) {fail("operator_abort");return;}
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
       if (neutral_only_test) {
         slots.begin(t,now());selected_arrival=now();
-      } else if (!flow.begin_after_arm(t,pose,now())) {
-        fail("pty_start_rejected");return;
+      } else if (!flow.begin_after_arm(t,pose,now(),model_vx)) {
+        fail(flow.reason().empty()?"pty_start_rejected":flow.reason());return;
       }
       if (hil) {
         virtual_pose=pose;virtual_enc_ms=t.enc_ms;
@@ -554,7 +578,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
-      flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps);
+      flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps,model_vx);
       if (flow.transitions()!=before_transitions) {
         max_slot_late_ms=std::max(max_slot_late_ms,(slots.lateness(arrival)-session.period())*1000);
         max_abs_slot_error_ms=std::max(max_abs_slot_error_ms,
@@ -570,7 +594,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<flow.last_feedback_ms()<<','<<u.observe_total_ms<<','<<u.actor_update_ms
           <<','<<u.critic_evaluate_ms<<','<<u.critic_update_ms
           <<','<<feedback_pose.x<<','<<feedback_pose.y<<','<<feedback_pose.yaw
-          <<','<<feedback_pose.vx<<','<<feedback_pose.r;
+          <<','<<(use_v80?model_vx:feedback_pose.vx)<<','<<feedback_pose.r;
         for(double v:session.next_error())transitions<<','<<v;
         transitions<<'\n';transitions.flush();
         ensure(bool(transitions),"Transition log failed");
@@ -641,6 +665,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             else if (interrupted && !faulting())
               fail("pty_test_timeout_or_interrupt");
             if (valid) consume(frame);
+            else if(use_v80) {
+              estimator.clear();
+              if(!faulting() && wire!=WirePhase::Done) fail("bench_velocity_frame_overflow");
+            }
           } else if (c!='\r' && !overflow) {
             if (buffer.size()<512) buffer+=c;
             else {buffer.clear();overflow=true;}
@@ -722,7 +750,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if(bench&&!bench_command_ok(command.speed,command.servo)) {
+        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo)) {
           fail("bench_command_limit");continue;
         }
         // Include the preceding feedback/learning and all proposal work.
@@ -756,6 +784,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nlogged_proposals="<<logged_proposals
          <<"\nlogged_transitions="<<logged_transitions
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
+         <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nraised_wheel_bench="<<bench
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
