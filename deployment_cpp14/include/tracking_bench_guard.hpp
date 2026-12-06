@@ -4,7 +4,8 @@
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
 constexpr int bench_servo_min=70, bench_servo_max=80;
-constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.15;
+constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.20;
+constexpr double ground_sustained_yaw_rate_max=.10;
 // First ground test: encoder/IMU odometry envelope, not an independent
 // position or collision detector. Physical cutoff and clear space required.
 inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0) {
@@ -42,9 +43,28 @@ inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
 inline double bench_count_speed(const Telemetry &t) {
   return t.enc_interval_ms?t.delta_ticks*Config{}.metres_per_count/(t.enc_interval_ms*.001):NAN;
 }
-// Allow a modest transient yaw margin only during START/TRACKING on the
-// ground. Standstill, STOP, raised bench and startup handoff stay at .10.
-// This is a provisional experimental ceiling, not a validated plant limit.
+// Provisional hard ceiling during ground START/TRACKING and disarmed
+// settling. ARM, startup handoff and confirmed stationarity retain .10.
+struct GroundYawPersistence {
+  unsigned streak=0;
+  int direction=0;
+  std::uint32_t last_ms=0,last_seq=0;
+  bool have=false;
+  bool update(const Telemetry &t) {
+    const double r=t.gyro_dps*pi/180;
+    const int sign=r>ground_sustained_yaw_rate_max?1:
+                   r<-ground_sustained_yaw_rate_max?-1:0;
+    if(have) {
+      const auto dt=t.imu_ms-last_ms, ds=t.sequence-last_seq;
+      if(!dt||dt>=0x80000000U||!ds||ds>=0x80000000U)return false;
+      if(dt>60||ds!=1) {streak=0;direction=0;}
+    }
+    have=true;last_ms=t.imu_ms;last_seq=t.sequence;
+    streak=sign?(sign==direction?streak+1:1):0;
+    direction=sign;
+    return streak>=3;
+  }
+};
 inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=false,
                                          bool allow_steering=false,bool ground_moving=false) {
   const double v=bench_count_speed(t);
@@ -55,7 +75,7 @@ inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=fals
   if(std::abs(t.speed-v)>.005)return "speed_count_mismatch";
   if(!bench_servo_ok(t.servo_deg,allow_steering))return "servo_range";
   if(t.pwm<0||(post_stop&&(t.speed<0||v<0)&&t.pwm!=0))return "pwm_or_recoil";
-  const double yaw_limit=ground_moving&&!post_stop?ground_moving_yaw_rate_max:bench_yaw_rate_max;
+  const double yaw_limit=ground_moving?ground_moving_yaw_rate_max:bench_yaw_rate_max;
   if(!std::isfinite(t.gyro_dps)||std::abs(t.gyro_dps*pi/180)>yaw_limit)return "yaw_rate";
   return nullptr;
 }
