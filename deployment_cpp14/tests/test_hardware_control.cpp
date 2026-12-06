@@ -31,6 +31,15 @@ int main(int argc, char **argv) {
   assert(!bench_wire_ok(command_frame(7,"RUN",.100001,75),7,true));
   assert(!bench_wire_ok(command_frame(8,"RUN",.09,74),7,true));
   assert(bench_wire_ok(command_frame(7,"STOP",0,75),7,true));
+  Pose p{};
+  assert(first_ground_pose_ok(p,0,0,0));
+  p.x=.25;p.y=.05;p.yaw=.15;
+  assert(first_ground_pose_ok(p,0,0,0));
+  p.x=.251;assert(!first_ground_pose_ok(p,0,0,0));
+  p.x=.1;p.y=.051;assert(!first_ground_pose_ok(p,0,0,0));
+  p.y=0;p.yaw=.151;assert(!first_ground_pose_ok(p,0,0,0));
+  p.yaw=0;p.x=-.011;assert(!first_ground_pose_ok(p,0,0,0));
+  p.x=NAN;assert(!first_ground_pose_ok(p,0,0,0));
   HardwareLimits l;
   auto c = hardware_command(.1, .3962, 0, .05, .1962, l);
   assert(std::abs(c.speed - .11) < 1e-10 && c.servo == 75 && !c.clipped);
