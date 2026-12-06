@@ -3,6 +3,13 @@
 #include <cmath>
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
+// Ground-only transient allowance: one extra 10 ms encoder count.
+// The runner must additionally validate fresh 40/80 ms cumulative counts.
+constexpr double ground_raw_transient_max=.13;
+inline bool ground_speed_windows_ok(double v40,double v80,bool isolated) {
+  return isolated&&std::isfinite(v40)&&std::isfinite(v80)&&
+         v40>=0&&v40<bench_measured_max&&v80>=0&&v80<bench_measured_max;
+}
 constexpr int bench_servo_min=70, bench_servo_max=80;
 constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.20;
 constexpr double ground_sustained_yaw_rate_max=.10;
@@ -66,12 +73,15 @@ struct GroundYawPersistence {
   }
 };
 inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=false,
-                                         bool allow_steering=false,bool ground_moving=false) {
+                                         bool allow_steering=false,bool ground_moving=false,
+                                         bool ground_speed_candidate=false) {
   const double v=bench_count_speed(t);
   const double lower=post_stop?-.01:0;
   if(t.enc_interval_ms==0||t.enc_interval_ms>100)return "encoder_interval";
-  if(!std::isfinite(t.speed)||t.speed<lower||t.speed>=bench_measured_max)return "raw_speed";
-  if(!std::isfinite(v)||v<lower||v>=bench_measured_max)return "count_speed";
+  const double raw_limit=ground_speed_candidate&&ground_moving&&!post_stop&&
+      t.enc_interval_ms==10?ground_raw_transient_max:bench_measured_max;
+  if(!std::isfinite(t.speed)||t.speed<lower||t.speed>=raw_limit)return "raw_speed";
+  if(!std::isfinite(v)||v<lower||v>=raw_limit)return "count_speed";
   if(std::abs(t.speed-v)>.005)return "speed_count_mismatch";
   if(!bench_servo_ok(t.servo_deg,allow_steering))return "servo_range";
   if(t.pwm<0||(post_stop&&(t.speed<0||v<0)&&t.pwm!=0))return "pwm_or_recoil";
@@ -80,8 +90,9 @@ inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=fals
   return nullptr;
 }
 inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,
-                            bool allow_steering=false,bool ground_moving=false) {
-  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving);
+                            bool allow_steering=false,bool ground_moving=false,
+                            bool ground_speed_candidate=false) {
+  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving,ground_speed_candidate);
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
   const auto dt=t.enc_ms-prev.enc_ms;
