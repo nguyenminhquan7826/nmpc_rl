@@ -9,6 +9,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool neutral=o.tracking_neutral_preflight;
   const bool hil=o.tracking_neutral_hil;
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
+  const bool short_route=o.ground_short_route;
+  const double active_limit=short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
@@ -19,10 +21,22 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
   if (hil || operator_gate) {
-    ensure(path.end()-path.start()>=1,"HIL requires a straight reference >=1m");
+    ensure(short_route?std::abs(path.end()-path.start()-.5)<1e-8:path.end()-path.start()>=1,
+           "Requires a straight reference >=1m, or exactly 0.50m in short route mode");
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
              "HIL requires straight reference at 0.1 m/s");
+  }
+  if(short_route) {
+    const auto &start=path.rows().front().state;
+    for(const auto &row:path.rows()) {
+      const double ds=row.s-path.start();
+      ensure(std::hypot(row.state[4]-start[4]-ds*std::cos(start[2]),
+                        row.state[5]-start[5]-ds*std::sin(start[2]))<1e-6 &&
+             std::abs(std::atan2(std::sin(row.state[2]-start[2]),
+                                 std::cos(row.state[2]-start[2])))<1e-6,
+             "Short route geometry must be a straight line along initial heading");
+    }
   }
   if(ground) {
     const auto &start=path.rows().front().state;
@@ -200,6 +214,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     virtual_log<<"host_s,seq,action,virtual_speed_mps,virtual_servo_deg,wire_speed_mps,wire_servo_deg\n";
   }
   std::string reason="completed", buffer;
+  bool route_goal_reached=false;
   bool overflow=false;
   auto emit=[&](const std::string &action,double speed,int servo) {
     ensure(!neutral_only_test || (speed==0 && servo==75),
@@ -212,7 +227,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
-      ensure(bench_arm_time>=0&&now()-bench_arm_time<2.5&&now()<o.duration,
+      ensure(bench_arm_time>=0&&now()-bench_arm_time<active_limit&&now()<o.duration,
              "Raised bench active deadline");
     }
     expected=++port.sequence;
@@ -487,7 +502,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
-    if(ground&&!first_ground_pose_ok(pose,initial[4],initial[5],initial[2])) {
+    if(ground&&(!first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?.60:.25)||
+                (short_route&&pose.travel>.60))) {
       fail("ground_odometry_envelope");return;
     }
     if(post_stop&&t.speed<0) {
@@ -685,7 +701,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         else if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
         else if (operator_gate&&stop_ack&&flow.phase()==TrackingPhase::Stopped&&
                  now()-sent>2)fail("bench_stop_count_not_confirmed");
-        else if ((bench||allow_steering)&&bench_arm_time>=0&&now()-bench_arm_time>=2.5&&
+        else if ((bench||allow_steering)&&bench_arm_time>=0&&now()-bench_arm_time>=active_limit&&
                  flow.phase()!=TrackingPhase::Stop&&flow.phase()!=TrackingPhase::Stopped)
           fail("bench_active_timeout");
         else if (sync_guard && wire==WirePhase::Sync && now()-sent>.1 &&
@@ -759,6 +775,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       flow.tick(now());
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
       if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
+        if(short_route) {
+          const auto &p=odom.pose();
+          const double along=(p.x-initial[4])*std::cos(initial[2])+
+                             (p.y-initial[5])*std::sin(initial[2]);
+          route_goal_reached=(session.reached()||flow.proposal().reached)&&along>=.47-1e-8;
+          if(!route_goal_reached){fail("short_route_step_limit");continue;}
+          events<<now()<<",short_route_goal,"<<flow.transitions()<<','<<along<<'\n';
+          events.flush();
+        }
         const auto seq=port.sequence+1;
         if (!flow.stop_sent(seq,now())) {fail("pty_stop_rejected");continue;}
         emit("STOP",0,75);continue;
@@ -836,6 +861,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
+         <<"\nground_short_route="<<short_route
+         <<"\nroute_goal_reached="<<route_goal_reached
+         <<"\nfinal_odom_x_m="<<odom.pose().x
+         <<"\nfinal_odom_y_m="<<odom.pose().y
+         <<"\nfinal_odom_travel_m="<<odom.pose().travel
          <<"\nground_test="<<o.tracking_ground_test
          <<"\nground_rehearsal="<<o.ground_rehearsal
          <<"\nraised_wheel_bench="<<o.tracking_raised_bench
@@ -887,6 +917,6 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   return reason=="completed" && stationary && stop_ack &&
       (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
                     session.actor_updates()==0 && session.critic_updates()==0)) &&
-      (!(hil||bench) || flow.transitions()==o.tracking_pty_steps) ? 0:2;
+      (short_route?route_goal_reached:(!(hil||bench) || flow.transitions()==o.tracking_pty_steps)) ? 0:2;
 #endif
 }
