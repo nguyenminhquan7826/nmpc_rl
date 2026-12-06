@@ -106,5 +106,73 @@ int main(int argc,char **argv) {
     assert(f.phase()==TrackingPhase::Fault && f.needs_stop());
     assert(s.critic_updates()==0 && s.actor_updates()==0 && f.transitions()==0);
   }
+  // Explicit model velocity: synthetic coordinator contract only, no UART.
+  // Raw safety and pose matching stay separate from the solver coordinate.
+  auto start_estimated=[&](TrackingFlow& f) {
+    assert(f.begin_after_arm(tel(1,1000,0),pose(0),0,0));
+    for(unsigned i=0;i<10;++i) {
+      const double now=.08*i;
+      const unsigned seq=10+i, ms=1000+80*i;
+      assert(f.startup_sent(seq,now));
+      assert(f.acknowledge(ack(seq,ms+2),now+.002));
+      const double raw=f.startup_request();
+      const double estimate=(i==8?.079:i==9?.078:raw);
+      assert(f.feedback(tel(i+2,ms+40,raw),pose(raw),now+.04,false,estimate));
+    }
+    assert(f.phase()==TrackingPhase::Tracking);
+  };
+  {
+    HardwareSession s(m,c,path,Mode::Fixed,0,true);
+    TrackingFlow f(s,.05,.15,false,true);
+    start_estimated(f);
+    assert(f.selected_sample().speed==.08);
+    assert(f.propose(.76));
+    const auto first=f.proposal();
+    assert(first.state[0]==.078);
+    const auto mdl=field(c,"model",9);
+    const double drag=mdl[6]*mdl[7], ts=s.period();
+    const double previous=(.08-.079)/ts+drag;
+    assert(std::abs(first.applied[0]-previous)<=field(c,"du_upper",2)[0]+1e-5);
+    assert(first.applied[0]-previous>=field(c,"du_lower",2)[0]-1e-5);
+    assert(bench_command_ok(first.command.speed,first.command.servo));
+    assert(std::abs(first.applied[0]-((first.command.speed-.078)/ts+drag))<1e-12);
+    assert(f.tracking_sent(30,.761));
+    assert(f.acknowledge(ack(30,1763),.763));
+    assert(!f.feedback(tel(12,1800,.09),pose(.09,.003),.80,false,.086));
+    assert(f.transitions()==0);
+    assert(f.feedback(tel(13,1840,.117),pose(.117,.007),.84,false,.095));
+    assert(f.transitions()==1 && f.selected_sample().speed==.117);
+    assert(std::abs(s.next_error().at(0)-(.095-.1))<1e-9);
+    assert(f.propose(.84));
+    const auto second=f.proposal();
+    assert(second.state[0]==.095 && bench_command_ok(second.command.speed,second.command.servo));
+    assert(std::abs(second.applied[0]-((second.command.speed-.095)/ts+drag))<1e-12);
+    const double da=second.applied[0]-first.applied[0];
+    assert(da>=field(c,"du_lower",2)[0]-1e-5 && da<=field(c,"du_upper",2)[0]+1e-5);
+    assert(f.stop_sent(40,.841));
+    assert(f.acknowledge(ack(40,1842,false),.842));
+    // STOP confirmation must not use the delayed velocity estimate.
+    for(unsigned i=0;i<3;++i)
+      assert(f.feedback(tel(14+i,1880+40*i,0),pose(0,.007),.88+.04*i,false,.095));
+    assert(f.phase()==TrackingPhase::Stopped && f.transitions()==1);
+    assert(s.actor_updates()==0 && s.critic_updates()==0);
+  }
+  for(int fault_case=0;fault_case<3;++fault_case) {
+    HardwareSession s(m,c,path,Mode::Fixed,0,true);
+    TrackingFlow f(s,.05,.15,false,true);
+    start_estimated(f);
+    assert(f.propose(.76));assert(f.tracking_sent(30,.761));
+    assert(f.acknowledge(ack(30,1763),.763));
+    const double raw=fault_case==1?.16:.09;
+    const double raw_pose=fault_case==2?.08:raw;
+    const double estimate=fault_case==0?NAN:.09;
+    assert(!f.feedback(tel(12,1840,raw),pose(raw_pose,.007),.84,false,estimate));
+    assert(f.phase()==TrackingPhase::Fault && f.needs_stop());
+    assert(f.transitions()==0 && s.actor_updates()==0 && s.critic_updates()==0);
+    const char* expected=fault_case==0?"tracking_velocity_estimate_unavailable_or_outside_domain":
+        fault_case==1?"speed_outside_safety_domain":"pose_sample_mismatch";
+    assert(f.reason()==expected);
+  }
+  std::cout<<"estimated_velocity_flow_contract=PASS\n";
   std::cout<<"Tracking flow: four modes, ACK-gated learning, fault and STOP PASS\n";
 }
