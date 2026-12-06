@@ -11,6 +11,9 @@ class TrackingFlow {
   TrackingLifecycle lifecycle_;
   double ts_, floor_, ceiling_, last_host_ = 0, sent_ = 0, acked_ = 0;
   bool have_clock_ = false, have_pose_ = false;
+  // Experimental opt-in, exercised by offline contract only. The transport
+  // must continue to check raw TEL and independent encoder guards.
+  bool use_velocity_estimate_ = false;
   double sample_host_ = 0, proposed_host_ = 0;
   enum class Transaction { Idle, Proposed, AwaitAck, AwaitFeedback };
   Transaction transaction_ = Transaction::Idle;
@@ -33,6 +36,18 @@ class TrackingFlow {
            std::isfinite(s.yaw) && std::isfinite(s.r) &&
            std::isfinite(s.vx) && std::abs(s.vx-p.speed) <= 1e-9;
   }
+  bool select_model_pose(const Pose &raw, double estimate, bool tracking,
+                         Pose &model) {
+    model=raw;
+    if (!use_velocity_estimate_) return true;
+    if (!std::isfinite(estimate) || estimate<(tracking?floor_:0.) ||
+        estimate>ceiling_) {
+      fault("tracking_velocity_estimate_unavailable_or_outside_domain");
+      return false;
+    }
+    model.vx=estimate;
+    return true;
+  }
   void clear_transaction() {
     session_.cancel();
     transaction_ = Transaction::Idle;
@@ -48,10 +63,12 @@ class TrackingFlow {
   }
 public:
   TrackingFlow(HardwareSession &session, double floor = .05,
-               double ceiling = .15, bool allow_stop_recoil = false)
+               double ceiling = .15, bool allow_stop_recoil = false,
+               bool use_velocity_estimate = false)
       : session_(session),
         lifecycle_(floor, ceiling, .08, .01, session.period(),allow_stop_recoil),
-        ts_(session.period()), floor_(floor), ceiling_(ceiling) {}
+        ts_(session.period()), floor_(floor), ceiling_(ceiling),
+        use_velocity_estimate_(use_velocity_estimate) {}
   TrackingPhase phase() const { return lifecycle_.phase(); }
   const std::string &reason() const { return lifecycle_.reason(); }
   std::size_t transitions() const { return transitions_; }
@@ -81,11 +98,13 @@ public:
     else if (transaction_==Transaction::AwaitFeedback && now-acked_>.12)
       fault("tracking_feedback_timeout");
   }
-  bool begin_after_arm(const Telemetry &p, const Pose &s, double now) {
+  bool begin_after_arm(const Telemetry &p, const Pose &s, double now,
+                       double estimate=NAN) {
     if (!clock(now)) return false;
     if (!pose_matches(p,s)) { fault("pose_sample_mismatch"); return false; }
     if (!lifecycle_.begin_after_arm(p,now)) return false;
-    pose_=s; sample_=p; have_pose_=true; sample_host_=now;
+    if (!select_model_pose(s,estimate,false,pose_)) return false;
+    sample_=p; have_pose_=true; sample_host_=now;
     return true;
   }
   bool startup_sent(std::uint32_t seq,double now) {
@@ -111,7 +130,7 @@ public:
   // The caller supplies an odometry snapshot for this exact TEL2 sample.
   // A false return does not necessarily mean fault (duplicates/early samples).
   bool feedback(const Telemetry &p,const Pose &s,double now,
-                bool truncated=false) {
+                bool truncated=false, double estimate=NAN) {
     tick(now);
     if (phase()==TrackingPhase::Fault || phase()==TrackingPhase::Stopped)
       return false;
@@ -120,10 +139,16 @@ public:
     const bool ok=lifecycle_.feedback(p,now);
     if (phase()==TrackingPhase::Fault) { clear_transaction(); return false; }
     if (!ok) return false;
-    pose_=s; sample_=p; have_pose_=true; sample_host_=now; sample_used_=false;
+    // Raw pose/TEL agreement and lifecycle are checked above, before using
+    // a distinct estimate. STOP always retains the raw physical pose.
+    if (phase()==TrackingPhase::Start || phase()==TrackingPhase::Tracking) {
+      if (!select_model_pose(s,estimate,phase()==TrackingPhase::Tracking,pose_))
+        return false;
+    } else pose_=s;
+    sample_=p; have_pose_=true; sample_host_=now; sample_used_=false;
     if (previous_phase==TrackingPhase::Start &&
         phase()==TrackingPhase::Tracking) {
-      try { session_.initialize_tracking(s,lifecycle_.handoff()); }
+      try { session_.initialize_tracking(pose_,lifecycle_.handoff()); }
       catch (...) { fault("tracking_handoff_failed"); return false; }
       return true;
     }
@@ -142,7 +167,7 @@ public:
         !newer(p.enc_ms,proposal_enc_ms_)) return false;
     try {
       const auto begin=std::chrono::steady_clock::now();
-      last_update_=session_.feedback(s,false,truncated);
+      last_update_=session_.feedback(pose_,false,truncated);
       last_feedback_ms_=std::chrono::duration<double,std::milli>(
           std::chrono::steady_clock::now()-begin).count();
       ++transitions_;
