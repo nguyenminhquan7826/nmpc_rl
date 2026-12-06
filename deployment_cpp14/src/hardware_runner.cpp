@@ -2,6 +2,7 @@
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"
 #include "tracking_bench_guard.hpp"
+#include "velocity_shadow.hpp"
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
@@ -155,6 +156,7 @@ struct Options {
   bool confirm_disconnected = false, tracking_neutral_hil = false;
   bool tracking_bench_rehearsal = false, tracking_raised_bench=false;
   bool confirm_raised_bench=false, bench_steps_set=false;
+  bool bench_velocity80=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -165,6 +167,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--bench-velocity80") {
+      o.bench_velocity80=true;continue;
+    }
     if (a == "--tracking-raised-bench") {
       o.tracking_raised_bench=true;continue;
     }
@@ -251,6 +256,8 @@ Options options(int argc, char **argv) {
   ensure(o.confirm_raised_bench==o.tracking_raised_bench,
          "Raised bench requires --confirm-raised-wheels-servo-off-cutoff-ready");
   ensure(!o.bench_steps_set||o.tracking_raised_bench,"Bench steps require raised bench");
+  ensure(!o.bench_velocity80 || o.tracking_raised_bench || o.tracking_bench_rehearsal,
+         "--bench-velocity80 requires explicit raised bench or PTY bench rehearsal");
   if(o.tracking_raised_bench)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
@@ -334,6 +341,7 @@ int main(int argc, char **argv) {
                    "Use --keyboard for explicit drive. No replay drive.\n"
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
+                   "Optional --bench-velocity80: estimated NMPC feedback, independent raw guards.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
