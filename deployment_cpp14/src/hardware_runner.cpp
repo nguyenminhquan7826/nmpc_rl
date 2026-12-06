@@ -157,6 +157,7 @@ struct Options {
   bool tracking_bench_rehearsal = false, tracking_raised_bench=false;
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
+  bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -167,6 +168,15 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--tracking-ground-test") {
+      o.tracking_ground_test=true;continue;
+    }
+    if (a == "--tracking-ground-rehearsal") {
+      o.ground_rehearsal=true;continue;
+    }
+    if (a == "--confirm-clear-ground-cutoff-ready") {
+      o.confirm_ground=true;continue;
+    }
     if (a == "--bench-steering") {
       o.bench_steering=true;continue;
     }
@@ -262,12 +272,22 @@ Options options(int argc, char **argv) {
   ensure(o.confirm_raised_bench==(o.tracking_raised_bench&&!o.bench_steering) &&
          o.confirm_raised_steering==(o.tracking_raised_bench&&o.bench_steering),
          "Raised bench requires matching confirmation: servo-off or steering-cutoff-ready");
-  ensure(!o.bench_steering || ((o.tracking_raised_bench||o.tracking_bench_rehearsal)
+  ensure(!o.bench_steering || ((o.tracking_raised_bench||o.tracking_ground_test||o.tracking_bench_rehearsal)
          && o.bench_velocity80), "--bench-steering requires bounded bench and --bench-velocity80");
-  ensure(!o.bench_steps_set||o.tracking_raised_bench,"Bench steps require raised bench");
-  ensure(!o.bench_velocity80 || o.tracking_raised_bench || o.tracking_bench_rehearsal,
+  ensure(!o.bench_steps_set||o.tracking_raised_bench||o.tracking_ground_test,"Bench steps require bounded physical tracking");
+  ensure(!o.bench_velocity80 || o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal,
          "--bench-velocity80 requires explicit raised bench or PTY bench rehearsal");
-  if(o.tracking_raised_bench)
+  ensure(o.confirm_ground==o.tracking_ground_test,
+         "Ground test requires --confirm-clear-ground-cutoff-ready");
+  ensure(!(o.tracking_ground_test&&o.tracking_raised_bench),
+         "Choose ground or raised-wheel test, not both");
+  ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
+         !o.tracking_ground_test&&!o.tracking_raised_bench),
+         "Ground rehearsal requires virtual UART bench rehearsal");
+  if(o.tracking_ground_test||o.ground_rehearsal)
+    ensure(o.bench_steering&&o.bench_velocity80&&o.tracking_pty_steps<=5,
+           "First ground test requires 80ms feedback, bounded steering, 1-5 steps");
+  if(o.tracking_raised_bench||o.tracking_ground_test)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
            o.mode=="fixed"&&o.x&&o.y&&o.yaw&&o.bench_steps_set&&o.tracking_pty_steps<=10&&
@@ -351,7 +371,8 @@ int main(int argc, char **argv) {
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
                    "Optional --bench-velocity80: estimated NMPC feedback, independent raw guards.\n"
-                   "Optional --bench-steering: servo 70-80; raised wheels only, requires --bench-velocity80 and matching --confirm-raised-wheels-steering-cutoff-ready.\n"
+                   "Optional --bench-steering: servo 70-80; requires --bench-velocity80 and matching confirmation.\n"
+                   "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-5. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
@@ -382,8 +403,8 @@ int main(int argc, char **argv) {
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(
         model, config, path, modes.at(o.mode), o.seed,
-        o.tracking_raised_bench || o.tracking_bench_rehearsal, o.bench_steering);
-    if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench)
+        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering);
+    if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
     const double tracking_max = config.at("state_upper").at(0);
