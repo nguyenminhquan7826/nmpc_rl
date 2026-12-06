@@ -1,4 +1,6 @@
 #include "telemetry.hpp"
+#include "velocity_shadow.hpp"
+#include <cmath>
 #include "yaw_kalman.hpp"
 #include <cerrno>
 #include <chrono>
@@ -37,9 +39,13 @@ int main(int argc, char **argv) {
     double duration = 30, startup_discard_ms = 500;
     deployment::Config config;
     bool kalman_enabled = false, host_timestamps = false, diagnostics = false;
+    bool velocity_shadow_enabled = false;
     deployment::YawKalmanConfig kalman_config;
     for (int i = 1; i < argc; ++i) {
       std::string arg = argv[i];
+      if (arg == "--velocity-shadow") {
+        velocity_shadow_enabled = true; continue;
+      }
       if (arg == "--diagnostics") {
         diagnostics = true; continue;
       }
@@ -62,7 +68,7 @@ int main(int argc, char **argv) {
                "[--raw-log TEL.log] [--duration 30] [--startup-discard-ms 500] "
                "[--x0 0 --y0 "
                "0 --yaw0-deg 0] [--imu-ccw] [--gyro-sign 1|-1] [--yaw-kalman] "
-               "[--host-timestamps] [--diagnostics]\n"
+               "[--host-timestamps] [--diagnostics] [--velocity-shadow]\n"
                "[--kf-heading-sigma-deg 1] [--kf-gyro-sigma-dps 0.35] "
                "[--kf-bias-rw-dps 0.01]\n";
         return 0;
@@ -151,9 +157,11 @@ int main(int argc, char **argv) {
                 ? ",host_rx_monotonic_ns,host_rx_elapsed_s,host_rx_batch_id"
                 : "")
         << (diagnostics ? ",tel_version,enc_seq,imu_seq,enc_delta_ticks,speed_reported_mps,servo_command_deg,pwm_command,linear_ax_mps2,linear_ay_mps2,gyro_z_raw_dps,heading_raw_deg,gyro_x_raw_dps,gyro_y_raw_dps,roll_raw_deg,pitch_raw_deg,imu_read_start_ms,imu_read_end_ms,enc_interval_ms,imu_system_status,imu_system_error" : "")
+        << (velocity_shadow_enabled ? ",shadow_raw_vx,shadow_v40,shadow_v80,shadow_valid,shadow_reset,shadow_raw_at_or_above_bench_limit" : "")
         << '\n'
         << std::setprecision(15);
     deployment::Odometry odom(config);
+    deployment::velocity_shadow::VelocityShadow velocity_shadow;
     std::string buffer;
     bool discard = false;
     unsigned good = 0, bad = 0, rejected = 0;
@@ -176,6 +184,7 @@ int main(int argc, char **argv) {
         }
         if (discard) {
           ++bad;
+          if (velocity_shadow_enabled) velocity_shadow.clear();
           discard = false;
           buffer.clear();
           continue;
@@ -184,6 +193,7 @@ int main(int argc, char **argv) {
         std::string status;
         if (!deployment::parse(buffer, p, status)) {
           ++bad;
+          if (velocity_shadow_enabled) velocity_shadow.clear();
           std::cerr << "Rejected frame: " << status << "\n";
           buffer.clear();
           continue;
@@ -250,7 +260,19 @@ int main(int argc, char **argv) {
                 << ',' << p.system_status << ',' << p.system_error;
           else out << ",,,,,,,,,";
         }
+        if (velocity_shadow_enabled) {
+          deployment::velocity_shadow::Estimate e;
+          if (accepted) e = velocity_shadow.update(p);
+          else { velocity_shadow.clear(); e.reset = true; }
+          out << ',' << p.speed << ',';
+          if (std::isfinite(e.v40)) out << e.v40;
+          out << ',';
+          if (std::isfinite(e.v80)) out << e.v80;
+          out << ',' << e.valid << ',' << e.reset << ','
+              << (std::abs(p.speed) >= .12);
+        }
         out << '\n';
+        if (velocity_shadow_enabled) out.flush();
         buffer.clear();
       }
     };
