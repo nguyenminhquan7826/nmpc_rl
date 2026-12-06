@@ -134,7 +134,9 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True)
  def test_bench_velocity80_corrupt_after_arm(self):
   self.free_running(False,rehearsal=True,velocity80=True,corrupt_after_arm=True)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False):
+ def test_bench_steering(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -149,6 +151,8 @@ class TrackingPTY(unittest.TestCase):
    if hil:transport.append('--tracking-neutral-hil')
    if rehearsal:transport+=['--tracking-bench-rehearsal','--x0','0','--y0','0','--yaw0-deg','0']
    if velocity80:transport.append('--bench-velocity80')
+   if steering:
+    transport+=['--bench-steering','--y0','.03','--yaw0-deg','5']
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
      *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
      stdin=keys[1] if rehearsal else None,
@@ -212,7 +216,8 @@ class TrackingPTY(unittest.TestCase):
        if rehearsal:
         self.assertGreaterEqual(speed,0)
         self.assertLessEqual(speed,.10)
-        self.assertEqual(servo,75)
+        if steering:self.assertTrue(70<=servo<=80)
+        else:self.assertEqual(servo,75)
        if neutral:
         self.assertEqual(speed,0)
         self.assertEqual(servo,75)
@@ -290,14 +295,18 @@ class TrackingPTY(unittest.TestCase):
      with (p/'out/tracking_velocity.csv').open() as f:vel={r['packet_seq']:r for r in csv.DictReader(f)}
      with (p/'out/tracking_control.csv').open() as f:controls=list(csv.DictReader(f))
      self.assertEqual(len(controls),steps)
+     self.assertEqual(summary['bench_steering_enabled'],str(int(steering)))
+     if steering:self.assertTrue(any(int(r['servo_request'])!=75 for r in controls))
      self.assertTrue(any(abs(float(r['state0'])-float(vel[r['packet_seq']]['raw_vx']))>1e-4 for r in controls))
      for r in controls:
       self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
       self.assertEqual(r['success'],'1')
       self.assertEqual(r['clipped'],'0')
-      self.assertEqual(int(r['servo_request']),75)
-      self.assertAlmostEqual(float(r['control1']),0.,places=6)
-      self.assertEqual(float(r['applied1']),0.)
+      if steering:self.assertTrue(70<=int(r['servo_request'])<=80)
+      else:
+       self.assertEqual(int(r['servo_request']),75)
+       self.assertAlmostEqual(float(r['control1']),0.,places=6)
+       self.assertEqual(float(r['applied1']),0.)
       self.assertLessEqual(float(r['speed_request']),.1)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
