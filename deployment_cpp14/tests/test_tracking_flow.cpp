@@ -173,6 +173,24 @@ int main(int argc,char **argv) {
         fault_case==1?"speed_outside_safety_domain":"pose_sample_mismatch";
     assert(f.reason()==expected);
   }
+  // Reproduce the nonzero yaw rate that formerly requested servo 74.
+  // Exact logged state and preceding command; fixture model/weights may differ.
+  {
+    HardwareSession s(m,c,path,Mode::Fixed,0,true);
+    Pose p;
+    p.vx=.086697148372387373; p.yaw=.0010908307824964505;
+    p.r=.031634092692397225; p.x=.067769971564178993;
+    p.y=.000073925600432765907;
+    s.initialize_tracking(p,StartupHandoff{.082851,.078340796722036782,75});
+    auto candidate=s.propose(p);
+    assert(candidate.success && !candidate.command.clipped);
+    assert(std::abs(candidate.control.at(1))<=1e-6);
+    assert(candidate.command.servo==75 && candidate.applied.at(1)==0);
+    assert(bench_command_ok(candidate.command.speed,candidate.command.servo));
+    s.cancel();
+    assert(s.actor_updates()==0 && s.critic_updates()==0);
+    std::cout<<"bench_locked_steering_contract=PASS\n";
+  }
   std::cout<<"estimated_velocity_flow_contract=PASS\n";
   std::cout<<"Tracking flow: four modes, ACK-gated learning, fault and STOP PASS\n";
 }
