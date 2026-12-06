@@ -10,7 +10,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool hil=o.tracking_neutral_hil;
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
-  const double active_limit=short_route?8.0:2.5;
+  const double route_length=o.ground_straight_1m?1.0:.5;
+  const double route_travel_limit=route_length+.10;
+  const double active_limit=o.ground_straight_1m?14.0:short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
@@ -21,8 +23,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
   if (hil || operator_gate) {
-    ensure(short_route?std::abs(path.end()-path.start()-.5)<1e-8:path.end()-path.start()>=1,
-           "Requires a straight reference >=1m, or exactly 0.50m in short route mode");
+    ensure(short_route?std::abs(path.end()-path.start()-route_length)<1e-8:path.end()-path.start()>=1,
+           "Requires a straight reference of the selected route length");
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
              "HIL requires straight reference at 0.1 m/s");
@@ -536,8 +538,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
-    if(ground&&(!first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?.60:.25)||
-                (short_route&&pose.travel>.60))) {
+    if(ground&&(!first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?route_travel_limit:.25)||
+                (short_route&&pose.travel>route_travel_limit))) {
       fail("ground_odometry_envelope");return;
     }
     if(post_stop&&t.speed<0) {
@@ -813,7 +815,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           const auto &p=odom.pose();
           const double along=(p.x-initial[4])*std::cos(initial[2])+
                              (p.y-initial[5])*std::sin(initial[2]);
-          route_goal_reached=(session.reached()||flow.proposal().reached)&&along>=.47-1e-8;
+          route_goal_reached=(session.reached()||flow.proposal().reached)&&along>=route_length-.03-1e-8;
           if(!route_goal_reached){fail("short_route_step_limit");continue;}
           events<<now()<<",short_route_goal,"<<flow.transitions()<<','<<along<<'\n';
           events.flush();
@@ -896,6 +898,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
          <<"\nground_short_route="<<short_route
+         <<"\nground_straight_1m="<<o.ground_straight_1m
+         <<"\nground_route_length_m="<<(short_route?route_length:0)
+         <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
          <<"\nfinal_odom_x_m="<<odom.pose().x
          <<"\nfinal_odom_y_m="<<odom.pose().y
