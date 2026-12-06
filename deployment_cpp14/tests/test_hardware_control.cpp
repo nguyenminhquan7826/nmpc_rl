@@ -1,4 +1,5 @@
 #include "hardware_control.hpp"
+#include "tracking_bench_guard.hpp"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -22,6 +23,14 @@ int main(int argc, char **argv) {
     assert(count == 3);
     return 0;
   }
+  assert(!bench_wire_ok(command_frame(7,"RUN",.09,74),7));
+  for(int servo=70;servo<=80;++servo)
+    assert(bench_wire_ok(command_frame(7,"RUN",.10,servo),7,true));
+  assert(!bench_wire_ok(command_frame(7,"RUN",.10,69),7,true));
+  assert(!bench_wire_ok(command_frame(7,"RUN",.10,81),7,true));
+  assert(!bench_wire_ok(command_frame(7,"RUN",.100001,75),7,true));
+  assert(!bench_wire_ok(command_frame(8,"RUN",.09,74),7,true));
+  assert(bench_wire_ok(command_frame(7,"STOP",0,75),7,true));
   HardwareLimits l;
   auto c = hardware_command(.1, .3962, 0, .05, .1962, l);
   assert(std::abs(c.speed - .11) < 1e-10 && c.servo == 75 && !c.clipped);
