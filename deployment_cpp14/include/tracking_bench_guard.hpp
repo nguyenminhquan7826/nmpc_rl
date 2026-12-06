@@ -3,16 +3,25 @@
 #include <cmath>
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
-inline bool bench_command_ok(double speed,int servo) {
-  return std::isfinite(speed)&&speed>=0&&speed<=bench_request_max&&servo==75;
+constexpr int bench_servo_min=70, bench_servo_max=80;
+inline bool bench_servo_ok(int servo,bool allow_steering=false) {
+  return allow_steering ? servo>=bench_servo_min&&servo<=bench_servo_max : servo==75;
 }
-inline bool bench_wire_ok(const std::string &line,std::uint32_t seq) {
+inline bool bench_command_ok(double speed,int servo,bool allow_steering=false) {
+  return std::isfinite(speed)&&speed>=0&&speed<=bench_request_max&&bench_servo_ok(servo,allow_steering);
+}
+inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false) {
   if(line==command_frame(seq,"STOP",0,75)||line==command_frame(seq,"ARM",0,75))return true;
   const std::string prefix="CTL,1,"+std::to_string(seq)+",RUN,";
   if(line.compare(0,prefix.size(),prefix)!=0)return false;
   try {
-    const double speed=std::stod(line.substr(prefix.size()));
-    return bench_command_ok(speed,75)&&line==command_frame(seq,"RUN",speed,75);
+    const auto payload=line.substr(prefix.size());
+    std::size_t used=0;
+    const double speed=std::stod(payload,&used);
+    if(used>=payload.size()||payload[used]!=',')return false;
+    const int servo=std::stoi(payload.substr(used+1));
+    return bench_command_ok(speed,servo,allow_steering)&&
+           line==command_frame(seq,"RUN",speed,servo);
   } catch (...) {return false;}
 }
 inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
@@ -22,13 +31,13 @@ inline std::int64_t bench_tick_delta(std::int32_t a,std::int32_t b) {
 inline double bench_count_speed(const Telemetry &t) {
   return t.enc_interval_ms?t.delta_ticks*Config{}.metres_per_count/(t.enc_interval_ms*.001):NAN;
 }
-inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false) {
+inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,bool allow_steering=false) {
   const double v=bench_count_speed(t);
   const double lower=post_stop?-.01:0;
   return t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
     std::isfinite(t.speed)&&std::isfinite(v)&&t.speed>=lower&&t.speed<bench_measured_max&&
     v>=lower&&v<bench_measured_max&&std::abs(t.speed-v)<=.005&&
-    t.servo_deg==75&&t.pwm>=0&&(!post_stop||(t.speed>=0&&v>=0)||t.pwm==0)&&std::isfinite(t.gyro_dps)&&
+    bench_servo_ok(t.servo_deg,allow_steering)&&t.pwm>=0&&(!post_stop||(t.speed>=0&&v>=0)||t.pwm==0)&&std::isfinite(t.gyro_dps)&&
     std::abs(t.gyro_dps*pi/180)<=.1;
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
