@@ -20,6 +20,11 @@ def frame(seq, ms, total, speed=.0836):
          f'{seq},{ms-2},0,0,0,0,FF,3,0,0,0,0,{ms-7},{ms-2},10,5,0')
     return (p + f',{binascii.crc_hqx(p.encode(),0xffff):04X}\r\n').encode()
 
+def diagnostic(ms, values=None):
+    values = [0]*13 if values is None else values
+    p = ','.join(map(str, ['UARTDIAG',1,ms]+values))
+    return (p + f',{binascii.crc_hqx(p.encode(),0xffff):04X}\r\n').encode()
+
 def rows(s):
     return list(csv.DictReader(io.StringIO(s)))
 
@@ -41,8 +46,8 @@ def validate(rs):
     assert all(r['accepted'] == '1' for r in rs)
 
 def main():
-    wire = (frame(1,1000,12713)+frame(2,1040,12754)+frame(3,1080,12804,.121)
-            +b'TEL,2,bad,0000\r\n'
+    wire = (frame(1,1000,12713)+frame(2,1040,12754)+diagnostic(1050)+frame(3,1080,12804,.121)
+            +b'TEL,2,bad,0000\r\n'+diagnostic(1100,[0]*12)+diagnostic(1101,[0]*12+[4294967296])+b'UARTDIAG,1,1102,0000\r\n'
             +frame(4,1120,12844)+frame(5,1160,12884)+frame(6,1200,12924)
             +frame(8,1280,13004))
     with tempfile.TemporaryDirectory() as tmp:
@@ -52,7 +57,9 @@ def main():
         old,new=rows(base.stdout),rows(diag.stdout)
         validate(new)
         assert [{k:v for k,v in r.items() if not k.startswith('shadow_')} for r in new] == old
-        assert 'invalid_frames=1' in diag.stderr
+        assert 'invalid_frames=4' in diag.stderr, diag.stderr
+        assert 'uartdiag_valid=1' in diag.stderr, diag.stderr
+        assert 'shadow_history_clears=5' in diag.stderr, diag.stderr
         master,slave=pty.openpty()
         proc=None
         try:
@@ -67,6 +74,8 @@ def main():
             out,err=proc.communicate(timeout=4)
             assert proc.returncode==0,(out,err)
             validate(rows(out))
+            assert 'invalid_frames=4' in err and 'uartdiag_valid=1' in err, err
+            assert 'shadow_history_clears=5' in err, err
             assert rows(out)==new
             os.set_blocking(master,False)
             try: sent=os.read(master,4096)
