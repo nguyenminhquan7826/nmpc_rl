@@ -169,6 +169,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   double bench_arm_time=-1, bench_peak_speed=0,bench_peak_window=0,bench_peak_count=0;
   double bench_peak_yaw_rate=0;
   std::string bench_guard_detail="none";
+  GroundYawPersistence ground_yaw;
   Telemetry bench_last{};
   bool bench_have_sample=false;
   unsigned bench_stop_stable=0;
@@ -413,14 +414,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       const bool steering_phase=allow_steering&&wire==WirePhase::Active&&
           (flow.phase()==TrackingPhase::Tracking||flow.phase()==TrackingPhase::Stop);
       const bool ground_moving=ground&&wire==WirePhase::Active&&
-          (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking);
+          (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking||
+           flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped);
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
       if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving)) {
         bench_guard_detail=violation;
         events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<violation
               <<",raw="<<t.speed<<",count="<<bench_count_speed(t)
               <<",yaw_radps="<<t.gyro_dps*pi/180<<",yaw_limit="
-              <<(ground_moving&&!post_stop?ground_moving_yaw_rate_max:bench_yaw_rate_max)
+              <<(ground_moving?ground_moving_yaw_rate_max:bench_yaw_rate_max)
               <<",servo="<<t.servo_deg<<",pwm="<<t.pwm<<",dt="<<t.enc_interval_ms
               <<",delta_ticks="<<t.delta_ticks<<'\n';
         events.flush();
@@ -440,6 +442,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
       if (odom.faulted()) fail("pty_odometry_fault");
       return;
+    }
+    if(ground&&wire==WirePhase::Active&&
+       (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking)&&
+       ground_yaw.update(t)) {
+      bench_guard_detail="yaw_rate_sustained";
+      events<<now()<<",bench_guard_detail,"<<t.sequence<<",yaw_rate_sustained,yaw_radps="
+            <<t.gyro_dps*pi/180<<",consecutive="<<ground_yaw.streak<<'\n';
+      events.flush();
+      fail("bench_speed_count_or_output_guard");return;
     }
     if(count_guard) {
       if(ground&&(wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&
@@ -831,6 +842,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_guard_detail="<<bench_guard_detail
          <<"\nbench_peak_abs_yaw_rate_radps="<<bench_peak_yaw_rate
          <<"\nground_moving_yaw_limit_radps="<<(ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
+         <<"\nground_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
          <<"\nbench_peak_window_speed_mps="<<bench_peak_window
