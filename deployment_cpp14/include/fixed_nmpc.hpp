@@ -18,7 +18,8 @@ public:
                               const std::vector<double> &control) const;
   Values evaluate_and_solve(
       double first_accel_upper =
-          std::numeric_limits<double>::infinity());
+          std::numeric_limits<double>::infinity(),
+      bool lock_steering = false);
   const std::string &status() const { return status_; }
 
 private:
