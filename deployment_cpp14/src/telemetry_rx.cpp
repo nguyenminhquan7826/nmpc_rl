@@ -32,6 +32,41 @@ double number(const std::string &s) {
     throw std::runtime_error("invalid number");
   return v;
 }
+// Firmware emits UARTDIAG,1,ms,13 counters,CRC while disarmed.
+ // Only a fully validated known auxiliary frame may preserve TEL history.
+bool valid_uartdiag(const std::string& input) {
+  std::string s=input;
+  if (!s.empty() && s.back()=='\r') s.pop_back();
+  const auto split=s.rfind(',');
+  if (s.compare(0,11,"UARTDIAG,1,")!=0 || split==std::string::npos ||
+      s.size()-split-1!=4) return false;
+  unsigned crc=0;
+  for (auto i=split+1;i<s.size();++i) {
+    const char c=s[i];
+    unsigned d;
+    if (c>='0'&&c<='9') d=c-'0';
+    else if (c>='A'&&c<='F') d=c-'A'+10;
+    else if (c>='a'&&c<='f') d=c-'a'+10;
+    else return false;
+    crc=16*crc+d;
+  }
+  if (deployment::crc16(s.substr(0,split))!=crc) return false;
+  unsigned fields=0;
+  std::uint64_t value=0;
+  bool digit=false;
+  for (std::size_t i=11;i<=split;++i) {
+    const char c=s[i];
+    if (c==',') {
+      if (!digit) return false;
+      ++fields; digit=false; value=0;
+    } else {
+      if (c<'0'||c>'9') return false;
+      digit=true; value=10*value+(c-'0');
+      if (value>0xffffffffULL) return false;
+    }
+  }
+  return fields==14;
+}
 } // namespace
 int main(int argc, char **argv) {
   try {
@@ -164,7 +199,8 @@ int main(int argc, char **argv) {
     deployment::velocity_shadow::VelocityShadow velocity_shadow;
     std::string buffer;
     bool discard = false;
-    unsigned good = 0, bad = 0, rejected = 0;
+    unsigned good = 0, bad = 0, rejected = 0, uartdiag_valid = 0;
+    unsigned shadow_history_clears = 0;
     std::uint64_t host_read_ns = 0, host_origin_ns = 0, host_batch_id = 0;
     bool host_origin_set = false;
     auto consume = [&](const char *data, std::size_t size) {
@@ -184,8 +220,13 @@ int main(int argc, char **argv) {
         }
         if (discard) {
           ++bad;
-          if (velocity_shadow_enabled) velocity_shadow.clear();
+          if (velocity_shadow_enabled) { velocity_shadow.clear(); ++shadow_history_clears; }
           discard = false;
+          buffer.clear();
+          continue;
+        }
+        if (valid_uartdiag(buffer)) {
+          ++uartdiag_valid;
           buffer.clear();
           continue;
         }
@@ -193,7 +234,7 @@ int main(int argc, char **argv) {
         std::string status;
         if (!deployment::parse(buffer, p, status)) {
           ++bad;
-          if (velocity_shadow_enabled) velocity_shadow.clear();
+          if (velocity_shadow_enabled) { velocity_shadow.clear(); ++shadow_history_clears; }
           std::cerr << "Rejected frame: " << status << "\n";
           buffer.clear();
           continue;
@@ -263,7 +304,8 @@ int main(int argc, char **argv) {
         if (velocity_shadow_enabled) {
           deployment::velocity_shadow::Estimate e;
           if (accepted) e = velocity_shadow.update(p);
-          else { velocity_shadow.clear(); e.reset = true; }
+          else { velocity_shadow.clear(); ++shadow_history_clears; e.reset = true; }
+          if (accepted && (!e.valid || e.reset)) ++shadow_history_clears;
           out << ',' << p.speed << ',';
           if (std::isfinite(e.v40)) out << e.v40;
           out << ',';
@@ -384,6 +426,9 @@ int main(int argc, char **argv) {
     std::cerr << "CRC-valid=" << good << " invalid_frames=" << bad
               << " odometry_rejected=" << rejected
               << " fault_latched=" << odom.faulted() << '\n';
+    std::cerr << "uartdiag_valid=" << uartdiag_valid << '\n';
+    if (velocity_shadow_enabled)
+      std::cerr << "shadow_history_clears=" << shadow_history_clears << '\n';
     if (kalman_enabled)
       std::cerr << "kf_fault_latched=" << kf_fault << '\n';
     return good == 0 || odom.faulted() || kf_fault ? 2 : 0;
