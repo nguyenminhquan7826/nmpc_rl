@@ -12,6 +12,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
   const bool use_v80=o.bench_velocity80;
+  const bool allow_steering=o.bench_steering;
   const bool count_guard=bench || (rehearsal && use_v80);
   const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
@@ -80,7 +81,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(bench)ensure(::fstat(port.fd,&st)==0&&is_bench_device(st),
                    "Opened device is not the raised-bench UART");
   port.neutral_only=neutral;
-  port.bench_only=bench;
+  port.bench_only=bench||(rehearsal&&allow_steering);
+  port.bench_allow_steering=allow_steering;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -193,8 +195,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     servo>=45 && servo<=105 &&
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
-    if(bench&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo),
+    if((bench||allow_steering)&&action!="STOP") {
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
       ensure(bench_arm_time>=0&&now()-bench_arm_time<2.5&&now()<o.duration,
@@ -396,7 +398,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if(count_guard) {
       bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
-      if(!bench_sample_ok(t,post_stop)){fail("bench_speed_count_or_output_guard");return;}
+      const bool steering_phase=allow_steering&&wire==WirePhase::Active&&
+          (flow.phase()==TrackingPhase::Tracking||flow.phase()==TrackingPhase::Stop);
+      if(!bench_sample_ok(t,post_stop,steering_phase)){fail("bench_speed_count_or_output_guard");return;}
     }
     const bool accepted_sample=odom.update(t,status);
     const auto &observed=odom.pose();
@@ -635,7 +639,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         else if (interrupted || now()>o.duration) fail("pty_test_timeout_or_interrupt");
         else if (operator_gate&&stop_ack&&flow.phase()==TrackingPhase::Stopped&&
                  now()-sent>2)fail("bench_stop_count_not_confirmed");
-        else if (bench&&bench_arm_time>=0&&now()-bench_arm_time>=2.5&&
+        else if ((bench||allow_steering)&&bench_arm_time>=0&&now()-bench_arm_time>=2.5&&
                  flow.phase()!=TrackingPhase::Stop&&flow.phase()!=TrackingPhase::Stopped)
           fail("bench_active_timeout");
         else if (sync_guard && wire==WirePhase::Sync && now()-sent>.1 &&
@@ -750,7 +754,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo)) {
+        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo,allow_steering)) {
           fail("bench_command_limit");continue;
         }
         // Include the preceding feedback/learning and all proposal work.
@@ -785,6 +789,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nlogged_transitions="<<logged_transitions
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
+         <<"\nbench_steering_enabled="<<allow_steering
          <<"\nraised_wheel_bench="<<bench
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
