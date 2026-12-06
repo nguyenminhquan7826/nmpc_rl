@@ -197,6 +197,10 @@ class TrackingPTY(unittest.TestCase):
       elif act=='RUN':
        self.assertTrue(armed)
        last=req;speed=float(f[4]);servo=int(f[5])
+       if rehearsal:
+        self.assertGreaterEqual(speed,0)
+        self.assertLessEqual(speed,.10)
+        self.assertEqual(servo,75)
        if neutral:
         self.assertEqual(speed,0)
         self.assertEqual(servo,75)

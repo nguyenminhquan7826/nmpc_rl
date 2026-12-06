@@ -32,12 +32,14 @@ class HardwareSession {
   int n_;
   double ts_, end_, drag_, solve_budget_ms_;
   bool tracking_retry_;
+  bool bench_command_constraint_;
   bool session_used_ = false, handoff_initialized_ = false;
   std::vector<double> state(const Pose &p) const;
 
 public:
   HardwareSession(const Numbers &model, const Numbers &settings,
-                  const ReferencePath &path, Mode mode, unsigned seed);
+                  const ReferencePath &path, Mode mode, unsigned seed,
+                  bool bench_command_constraint = false);
   // Initialize the first tracking solve from the last acknowledged startup
   // request, rather than pretending the vehicle was already tracking.
   void initialize_tracking(const Pose &p, const StartupHandoff &handoff);

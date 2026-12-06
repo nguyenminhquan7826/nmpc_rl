@@ -183,7 +183,7 @@ std::vector<double> FixedNmpc::predict(const std::vector<double> &state,
     require(std::isfinite(v), "Nonfinite prediction result");
   return result;
 }
-Values FixedNmpc::evaluate_and_solve() {
+Values FixedNmpc::evaluate_and_solve(double first_accel_upper) {
   auto ev = evaluation_(std::vector<DM>{DM(data_.at("guess")), DM(parameters_)});
   Values out{
       {"parameters", parameters_},
@@ -199,11 +199,33 @@ Values FixedNmpc::evaluate_and_solve() {
       {"max_violation", {std::numeric_limits<double>::infinity()}},
       {"control", {}},
       {"shifted", {}}};
+  auto upper = upper_;
+  const auto first = static_cast<std::size_t>(6 * n_);
+
+  if (std::isnan(first_accel_upper) ||
+      first_accel_upper == -std::numeric_limits<double>::infinity()) {
+    status_ = "invalid_first_acceleration_bound";
+    return out;
+  }
+
+  if (std::isfinite(first_accel_upper)) {
+    upper[first] = std::min(upper[first], first_accel_upper);
+
+    const double feasible_lower = std::max(
+        lower_[first],
+        data_.at("previous")[0] + data_.at("du_lower")[0]);
+
+    if (upper[first] < feasible_lower) {
+      status_ = "infeasible_first_acceleration_bound";
+      return out;
+    }
+  }
+
   try {
     auto sol = solver_(casadi::DMDict{{"x0", DM(data_.at("guess"))},
                                       {"p", DM(parameters_)},
                                       {"lbx", DM(lower_)},
-                                      {"ubx", DM(upper_)},
+                                      {"ubx", DM(upper)},
                                       {"lbg", DM(glower_)},
                                       {"ubg", DM(gupper_)}});
     auto z = dense(sol.at("x")), g = dense(sol.at("g"));
@@ -218,7 +240,7 @@ Values FixedNmpc::evaluate_and_solve() {
         violation = std::max(violation, std::max(lo[i] - v[i], v[i] - hi[i]));
       }
     };
-    check(z, lower_, upper_);
+    check(z, lower_, upper);
     check(g, glower_, gupper_);
     out["max_violation"] = {violation};
     out["solution"] = z;

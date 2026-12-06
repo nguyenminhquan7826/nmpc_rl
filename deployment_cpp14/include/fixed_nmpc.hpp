@@ -1,6 +1,7 @@
 #pragma once
 #include <casadi/casadi.hpp>
 #include <map>
+#include <limits>
 #include <string>
 #include <vector>
 namespace deployment {
@@ -15,7 +16,9 @@ public:
                 const std::vector<double> &qf);
   std::vector<double> predict(const std::vector<double> &state,
                               const std::vector<double> &control) const;
-  Values evaluate_and_solve();
+  Values evaluate_and_solve(
+      double first_accel_upper =
+          std::numeric_limits<double>::infinity());
   const std::string &status() const { return status_; }
 
 private:

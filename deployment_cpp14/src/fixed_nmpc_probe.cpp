@@ -34,7 +34,10 @@ int main(int argc, char **argv) {
                        ? deployment::integer(fields, "dynamic_weights", 0, 1) != 0
                        : false;
     deployment::FixedNmpc solver(fields, dynamic);
-    auto out = solver.evaluate_and_solve();
+    auto out = fields.count("first_accel_upper")
+        ? solver.evaluate_and_solve(
+              deployment::scalar(fields, "first_accel_upper"))
+        : solver.evaluate_and_solve();
     if (out.at("success")[0] != 1)
       std::cerr << "Solver failure: " << solver.status() << "\n";
     std::ofstream output(argv[2]);

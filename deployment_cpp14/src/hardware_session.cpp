@@ -1,4 +1,5 @@
 #include "hardware_session.hpp"
+#include "tracking_bench_guard.hpp"
 #include <algorithm>
 #include <chrono>
 namespace deployment {
@@ -10,8 +11,9 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 }
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
-                                 unsigned seed)
-    : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed) {
+                                 unsigned seed, bool bench_command_constraint)
+    : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
+      bench_command_constraint_(bench_command_constraint) {
   n_ = integer(c, "N", 1, 200);
   ts_ = scalar(c, "Ts");
   ensure(ts_ >= .04 && ts_ <= .1, "Hardware Ts must be 40..100ms");
@@ -31,6 +33,9 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
          "Invalid state bound shape");
   const double vx_min = config_.at("state_lower")[0];
   tracking_retry_ = vx_min > 0;
+  ensure(!bench_command_constraint_ ||
+             (mode == Mode::Fixed && tracking_retry_),
+         "Bench command constraint requires fixed tracking");
   solve_budget_ms_ = scalar(c, "solve_budget_ms");
   ensure(solve_budget_ms_ > 0 && solve_budget_ms_ < ts_ * 1000,
          "Invalid solve budget");
@@ -159,7 +164,15 @@ HardwareStep HardwareSession::propose(const Pose &p) {
   auto attempt = [&]() {
     solver_->set_step(x, previous_, ref.states, attempt_guess, proposal.q,
                       proposal.r, proposal.p);
-    result = solver_->evaluate_and_solve();
+    if (bench_command_constraint_) {
+      const double speed_cap = bench_request_max - 0.0001;
+      const double accel_cap =
+          drag_ + (speed_cap - p.vx) / ts_;
+
+      result = solver_->evaluate_and_solve(accel_cap);
+    } else {
+      result = solver_->evaluate_and_solve();
+    }
     return result;
   };
   auto rebuild = [&]() {

@@ -362,7 +362,9 @@ int main(int argc, char **argv) {
     // not implemented yet; a tracking-only NMPC must not command standstill.
     ensure(!o.drive || !tracking_only,
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
-    HardwareSession session(model, config, path, modes.at(o.mode), o.seed);
+    HardwareSession session(
+        model, config, path, modes.at(o.mode), o.seed,
+        o.tracking_raised_bench || o.tracking_bench_rehearsal);
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
