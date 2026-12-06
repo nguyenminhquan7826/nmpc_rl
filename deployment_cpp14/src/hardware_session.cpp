@@ -169,7 +169,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
       const double accel_cap =
           drag_ + (speed_cap - p.vx) / ts_;
 
-      result = solver_->evaluate_and_solve(accel_cap);
+      result = solver_->evaluate_and_solve(accel_cap, true);
     } else {
       result = solver_->evaluate_and_solve();
     }
@@ -211,6 +211,9 @@ HardwareStep HardwareSession::propose(const Pose &p) {
                  previous_[1] + config_.at("du_lower")[1]),
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
+    if (bench_command_constraint_ &&
+        (std::abs(step_.control[1]) > 1e-6 || step_.command.servo != 75))
+      step_.command.clipped = true;
     step_.applied = {(step_.command.speed - p.vx) / ts_ + drag_,
                      step_.command.steering};
     for (int j = 0; j < 2; j++) {
