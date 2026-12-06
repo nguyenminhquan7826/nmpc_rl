@@ -34,7 +34,7 @@ double seconds(Clock::time_point t) {
 struct Serial {
   int fd = -1;
   bool drive = false, owned = false, stop_confirmed = false, neutral_only = false;
-  bool bench_only=false;
+  bool bench_only=false, bench_allow_steering=false;
   std::uint32_t sequence = 0;
   std::ofstream *tx = nullptr;
   ~Serial() {
@@ -73,7 +73,7 @@ struct Serial {
              line==command_frame(sequence,"ARM",0,75) ||
              line==command_frame(sequence,"RUN",0,75),
              "Neutral serial gate rejected command");
-    if (bench_only) ensure(bench_wire_ok(line,sequence),"Bench serial gate rejected command");
+    if (bench_only) ensure(bench_wire_ok(line,sequence,bench_allow_steering),"Bench serial gate rejected command");
     const bool stop=line==command_frame(sequence,"STOP",0,75);
     const std::string frame=bench_only&&stop?"\r\n"+line:line;
     std::size_t n = 0;
@@ -156,7 +156,7 @@ struct Options {
   bool confirm_disconnected = false, tracking_neutral_hil = false;
   bool tracking_bench_rehearsal = false, tracking_raised_bench=false;
   bool confirm_raised_bench=false, bench_steps_set=false;
-  bool bench_velocity80=false;
+  bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -167,6 +167,12 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--bench-steering") {
+      o.bench_steering=true;continue;
+    }
+    if (a == "--confirm-raised-wheels-steering-cutoff-ready") {
+      o.confirm_raised_steering=true;continue;
+    }
     if (a == "--bench-velocity80") {
       o.bench_velocity80=true;continue;
     }
@@ -253,8 +259,11 @@ Options options(int argc, char **argv) {
         throw std::invalid_argument("Unknown option: " + a);
     }
   }
-  ensure(o.confirm_raised_bench==o.tracking_raised_bench,
-         "Raised bench requires --confirm-raised-wheels-servo-off-cutoff-ready");
+  ensure(o.confirm_raised_bench==(o.tracking_raised_bench&&!o.bench_steering) &&
+         o.confirm_raised_steering==(o.tracking_raised_bench&&o.bench_steering),
+         "Raised bench requires matching confirmation: servo-off or steering-cutoff-ready");
+  ensure(!o.bench_steering || ((o.tracking_raised_bench||o.tracking_bench_rehearsal)
+         && o.bench_velocity80), "--bench-steering requires bounded bench and --bench-velocity80");
   ensure(!o.bench_steps_set||o.tracking_raised_bench,"Bench steps require raised bench");
   ensure(!o.bench_velocity80 || o.tracking_raised_bench || o.tracking_bench_rehearsal,
          "--bench-velocity80 requires explicit raised bench or PTY bench rehearsal");
@@ -342,6 +351,7 @@ int main(int argc, char **argv) {
                    "Integration test only: --tracking-pty-test with explicit /dev/pts/N.\n"
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
                    "Optional --bench-velocity80: estimated NMPC feedback, independent raw guards.\n"
+                   "Optional --bench-steering: servo 70-80; raised wheels only, requires --bench-velocity80 and matching --confirm-raised-wheels-steering-cutoff-ready.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
@@ -372,7 +382,7 @@ int main(int argc, char **argv) {
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(
         model, config, path, modes.at(o.mode), o.seed,
-        o.tracking_raised_bench || o.tracking_bench_rehearsal);
+        o.tracking_raised_bench || o.tracking_bench_rehearsal, o.bench_steering);
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
