@@ -138,6 +138,8 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True)
  def test_ground_rehearsal(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True)
+ def test_ground_rehearsal_ten_steps(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,steps_override=10)
  def test_ground_rehearsal_corrupt_after_arm(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,corrupt_after_arm=True)
  def test_ground_yaw_transient(self):
@@ -146,7 +148,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=12.)
  def test_ground_yaw_sustained(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=7.5,yaw_samples=3)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -154,7 +156,7 @@ class TrackingPTY(unittest.TestCase):
    settings=p/'settings'
    settings.write_text('\n'.join('state_lower 6 0.05 -inf -inf -4 -inf -inf' if l.startswith('state_lower ') else l for l in settings.read_text().splitlines())+'\n')
    master,slave=pty.openpty();os.set_blocking(master,False)
-   steps=5 if velocity80 else 10 if rehearsal else 8 if hil else 32
+   steps=steps_override if steps_override is not None else (5 if velocity80 else 10 if rehearsal else 8 if hil else 32)
    keys=pty.openpty() if rehearsal else None
    key_sent=False
    transport=['--tracking-neutral-preflight','--confirm-disconnected'] if neutral else ['--tracking-pty-test']
@@ -398,7 +400,7 @@ class TrackingPTY(unittest.TestCase):
    for extra in [
        ['--bench-velocity80','--bench-steering'],
        ['--bench-velocity80','--confirm-clear-ground-cutoff-ready'],
-       good+['--tracking-bench-steps','6'],
+       good+['--tracking-bench-steps','11'],
        good+['--drive'],
        good+['--tracking-raised-bench'],
        good+['--mode','critic_adapt']]:
