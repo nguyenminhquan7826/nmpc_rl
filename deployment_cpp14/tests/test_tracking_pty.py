@@ -141,10 +141,12 @@ class TrackingPTY(unittest.TestCase):
  def test_ground_rehearsal_corrupt_after_arm(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,corrupt_after_arm=True)
  def test_ground_yaw_transient(self):
-  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=7.5)
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=9.25)
  def test_ground_yaw_guard(self):
-  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=10.)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=12.)
+ def test_ground_yaw_sustained(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,yaw_spike=7.5,yaw_samples=3)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -169,8 +171,8 @@ class TrackingPTY(unittest.TestCase):
    seq=0;ms=1000;last=0;speed=0;servo=75;armed=False;actions=[];buf=b''
    # Reproduce the observed coast: encoder total can increase in the
    # first zero instantaneous-speed sample after the final STOP.
-   total_ticks=0;coast_next=0;yaw_sent=False
-   yaw_fault=abs(yaw_spike)>8.59436692696
+   total_ticks=0;coast_next=0;yaw_sent=0
+   yaw_fault=abs(yaw_spike)>11.4591559026 or yaw_samples>=3
    start=time.monotonic();next_tel=None
    try:
     while proc.poll() is None and time.monotonic()-start<10:
@@ -197,8 +199,8 @@ class TrackingPTY(unittest.TestCase):
        reported=round(delta_ticks*d/.01,4)
        total_ticks+=4*delta_ticks+(2 if speed>=.07 else 0)
       gyro=0.
-      if yaw_spike and armed and 'RUN' in actions and not yaw_sent:
-       gyro=yaw_spike;yaw_sent=True
+      if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples:
+       gyro=yaw_spike;yaw_sent+=1
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
        f'{servo},0,{seq},{ms-2},0,0,{gyro},0,34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
@@ -258,7 +260,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertAlmostEqual(float(summary['bench_peak_abs_yaw_rate_radps']),abs(yaw_spike)*3.141592653589793/180,places=6)
      if yaw_fault:
       self.assertEqual(summary['reason'],'bench_speed_count_or_output_guard')
-      self.assertEqual(summary['bench_guard_detail'],'yaw_rate')
+      self.assertEqual(summary['bench_guard_detail'],'yaw_rate_sustained' if yaw_samples>=3 else 'yaw_rate')
       self.assertEqual(summary['tracking_transitions'],'0')
       self.assertEqual(summary['stop_ack'],'1')
       self.assertEqual(summary['stationary_confirmed'],'1')
