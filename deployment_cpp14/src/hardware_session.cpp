@@ -11,9 +11,11 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 }
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
-                                 unsigned seed, bool bench_command_constraint)
+                                 unsigned seed, bool bench_command_constraint,
+                                 bool bench_allow_steering)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
-      bench_command_constraint_(bench_command_constraint) {
+      bench_command_constraint_(bench_command_constraint),
+      bench_allow_steering_(bench_allow_steering) {
   n_ = integer(c, "N", 1, 200);
   ts_ = scalar(c, "Ts");
   ensure(ts_ >= .04 && ts_ <= .1, "Hardware Ts must be 40..100ms");
@@ -36,6 +38,16 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   ensure(!bench_command_constraint_ ||
              (mode == Mode::Fixed && tracking_retry_),
          "Bench command constraint requires fixed tracking");
+  ensure(!bench_allow_steering_ || bench_command_constraint_,
+         "Steering bench requires bounded fixed tracking");
+  if (bench_allow_steering_) {
+    const double cap=std::abs(wheel_angle(bench_servo_max,limits_.servo_sign));
+    limits_.max_steering=std::min(limits_.max_steering,cap);
+    config_["input_lower"][1]=std::max(lo[1],-limits_.max_steering);
+    config_["input_upper"][1]=std::min(hi[1],limits_.max_steering);
+    ensure(config_["input_lower"][1]<0 && config_["input_upper"][1]>0,
+           "Steering bench requires neutral in feasible steering interval");
+  }
   solve_budget_ms_ = scalar(c, "solve_budget_ms");
   ensure(solve_budget_ms_ > 0 && solve_budget_ms_ < ts_ * 1000,
          "Invalid solve budget");
@@ -169,7 +181,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
       const double accel_cap =
           drag_ + (speed_cap - p.vx) / ts_;
 
-      result = solver_->evaluate_and_solve(accel_cap, true);
+      result = solver_->evaluate_and_solve(accel_cap, !bench_allow_steering_);
     } else {
       result = solver_->evaluate_and_solve();
     }
@@ -212,7 +224,8 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
     if (bench_command_constraint_ &&
-        (std::abs(step_.control[1]) > 1e-6 || step_.command.servo != 75))
+        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_) ||
+         (!bench_allow_steering_ && std::abs(step_.control[1]) > 1e-6)))
       step_.command.clipped = true;
     step_.applied = {(step_.command.speed - p.vx) / ts_ + drag_,
                      step_.command.steering};
