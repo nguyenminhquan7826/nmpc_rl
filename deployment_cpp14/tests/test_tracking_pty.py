@@ -343,6 +343,20 @@ class TrackingPTY(unittest.TestCase):
     r=subprocess.run(common+extra,capture_output=True,text=True)
     self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
     self.assertFalse((p/'out').exists())
+ def test_steering_bench_cli_rejects_unsafe_options(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   common=[str(EXE),*args,'--device','/dev/ttyACM0','--tracking-raised-bench',
+           '--tracking-bench-steps','5','--x0','0','--y0','0','--yaw0-deg','0',
+           '--duration','10']
+   for extra in [
+       ['--bench-steering','--bench-velocity80','--confirm-raised-wheels-servo-off-cutoff-ready'],
+       ['--bench-steering','--confirm-raised-wheels-steering-cutoff-ready'],
+       ['--confirm-raised-wheels-steering-cutoff-ready'],
+       ['--bench-steering','--bench-velocity80','--confirm-raised-wheels-steering-cutoff-ready','--mode','critic_adapt']]:
+    r=subprocess.run(common+extra,capture_output=True,text=True)
+    self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
+    self.assertFalse((p/'out').exists())
  def test_non_pty_rejected(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p)
