@@ -285,8 +285,8 @@ Options options(int argc, char **argv) {
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
   if(o.tracking_ground_test||o.ground_rehearsal)
-    ensure(o.bench_steering&&o.bench_velocity80&&o.tracking_pty_steps<=5,
-           "First ground test requires 80ms feedback, bounded steering, 1-5 steps");
+    ensure(o.bench_steering&&o.bench_velocity80&&o.tracking_pty_steps<=10,
+           "First ground test requires 80ms feedback, bounded steering, 1-10 steps");
   if(o.tracking_raised_bench||o.tracking_ground_test)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
@@ -372,7 +372,7 @@ int main(int argc, char **argv) {
                    "Add --tracking-bench-rehearsal for operator-gated fixed PTY test.\n"
                    "Optional --bench-velocity80: estimated NMPC feedback, independent raw guards.\n"
                    "Optional --bench-steering: servo 70-80; requires --bench-velocity80 and matching confirmation.\n"
-                   "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-5. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
+                   "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
