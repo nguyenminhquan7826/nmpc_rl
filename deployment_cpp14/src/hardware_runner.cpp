@@ -158,6 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
+  bool ground_short_route=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -168,6 +169,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--ground-short-route") {
+      o.ground_short_route=true;continue;
+    }
     if (a == "--tracking-ground-test") {
       o.tracking_ground_test=true;continue;
     }
@@ -284,14 +288,17 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
+  ensure(!o.ground_short_route || ((o.tracking_ground_test||o.ground_rehearsal)&&
+         !o.bench_steps_set&&!o.tracking_pty_steps_set&&o.duration<=15),
+         "Short route requires ground transport, no explicit step count, <=15s");
   if(o.tracking_ground_test||o.ground_rehearsal)
     ensure(o.bench_steering&&o.bench_velocity80&&o.tracking_pty_steps<=10,
            "First ground test requires 80ms feedback, bounded steering, 1-10 steps");
   if(o.tracking_raised_bench||o.tracking_ground_test)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
-           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&o.bench_steps_set&&o.tracking_pty_steps<=10&&
-           o.duration<=10&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
+           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&(o.bench_steps_set||o.ground_short_route)&&o.tracking_pty_steps<=10&&
+           o.duration<=(o.ground_short_route?15:10)&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
            !o.model.empty()&&!o.settings.empty()&&!o.reference.empty()&&!o.output.empty(),
            "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-10 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
@@ -330,6 +337,7 @@ Options options(int argc, char **argv) {
              o.discard_ms <= 10000 && o.start_timeout > 0 &&
              o.start_timeout <= 600,
          "Invalid duration/discard/start-timeout");
+  if(o.ground_short_route) o.tracking_pty_steps=100;
   return o;
 }
 std::string default_output(const Options &o) {
@@ -373,6 +381,7 @@ int main(int argc, char **argv) {
                    "Optional --bench-velocity80: estimated NMPC feedback, independent raw guards.\n"
                    "Optional --bench-steering: servo 70-80; requires --bench-velocity80 and matching confirmation.\n"
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
+                   "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
                    "Neutral timing test: --tracking-neutral-preflight --confirm-disconnected\n"
