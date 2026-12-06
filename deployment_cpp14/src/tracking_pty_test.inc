@@ -1,5 +1,5 @@
 // Included inside hardware_runner's private namespace.
-// Real positive commands are restricted to the explicit raised-wheel bench.
+// Real positive commands require explicit bounded physical test modes.
 int run_tracking_pty(const Options &o, HardwareSession &session,
                      const ReferencePath &path, const Numbers &config) {
 #ifndef __linux__
@@ -8,7 +8,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
 #else
   const bool neutral=o.tracking_neutral_preflight;
   const bool hil=o.tracking_neutral_hil;
-  const bool bench=o.tracking_raised_bench;
+  const bool ground=o.tracking_ground_test||o.ground_rehearsal;
+  const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
   const bool use_v80=o.bench_velocity80;
@@ -22,6 +23,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
              "HIL requires straight reference at 0.1 m/s");
+  }
+  if(ground) {
+    const auto &start=path.rows().front().state;
+    ensure(std::hypot(o.x0-start[4],o.y0-start[5])<=1e-6 &&
+           std::abs(std::atan2(std::sin(o.yaw0-start[2]),
+                               std::cos(o.yaw0-start[2])))<=1e-6,
+           "First ground test requires aligned reference start, no artificial offset");
   }
   const std::string prefix="/dev/pts/";
   if (!neutral&&!bench) ensure(o.device.compare(0,prefix.size(),prefix)==0 &&
@@ -59,7 +67,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   copy_file(o.model,o.output+"/initial.model");
   copy_file(o.settings,o.output+"/settings.txt");
   copy_file(o.reference,o.output+"/reference.csv");
-  const char *source=bench?"raised_wheel_encoder":hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
+  const char *source=o.tracking_ground_test?"ground_encoder_imu_odometry":
+      o.ground_rehearsal?"synthetic_ground_pty":bench?"raised_wheel_encoder":
+      hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
   states<<"host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,physical_vx,physical_r,reported_servo,reported_pwm,reported_ticks\n";
   controls<<"host_s,source,proposal_index,planned_seq,packet_seq,enc_ms,imu_ms,success,reached,clipped,progress,cte,solve_ms,attempts,solver_status,max_violation,proposal_ms,speed_request,servo_request";
   for (const auto &name:{"state","reference","error","Q","R","P","control","applied"})
@@ -417,6 +427,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       return;
     }
     if(count_guard) {
+      if(ground&&(wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&
+         (t.speed!=0||t.delta_ticks!=0||
+          (bench_have_sample&&t.total_ticks!=bench_last.total_ticks))) {
+        fail("ground_not_stationary_before_start");return;
+      }
       if(bench_have_sample) {
         const double window=bench_window_speed(t,bench_last);
         bench_peak_window=std::max(bench_peak_window,std::abs(window));
@@ -446,6 +461,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
+    if(ground&&!first_ground_pose_ok(pose,initial[4],initial[5],initial[2])) {
+      fail("ground_odometry_envelope");return;
+    }
     if(post_stop&&t.speed<0) {
       ++bench_stop_recoil_samples;
       events<<now()<<",bench_stop_recoil,"<<t.sequence<<','<<t.speed<<','<<t.delta_ticks<<'\n';
@@ -493,7 +511,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (neutral_ready_samples<3) return;
         if (operator_gate) {
           events<<now()<<",operator_ready,0\n";events.flush();
-          std::cerr<<(bench?"Raised wheels only":"PTY bench rehearsal")
+          std::cerr<<(o.tracking_ground_test?"Clear ground only":
+                       o.ground_rehearsal?"Ground PTY rehearsal":
+                       bench?"Raised wheels only":"PTY bench rehearsal")
                    <<" ready: press r to ARM, q to abort.\n";
         }
       }
@@ -790,7 +810,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
-         <<"\nraised_wheel_bench="<<bench
+         <<"\nground_test="<<o.tracking_ground_test
+         <<"\nground_rehearsal="<<o.ground_rehearsal
+         <<"\nraised_wheel_bench="<<o.tracking_raised_bench
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
          <<"\nbench_peak_window_speed_mps="<<bench_peak_window
@@ -829,7 +851,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ncritic_updates="<<session.critic_updates()
          <<"\nstop_ack="<<stop_ack<<"\nstationary_confirmed="<<stationary<<'\n';
   if (neutral||bench)
-    std::cerr<<(bench?"Raised-wheel bench: ":hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
+    std::cerr<<(o.tracking_ground_test?"First ground test: ":bench?"Raised-wheel bench: ":hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
              <<((hil||bench)?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
              <<", summary="<<o.output<<"/summary.txt\n";
   return reason=="completed" && stationary && stop_ack &&
