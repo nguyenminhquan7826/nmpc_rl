@@ -37,9 +37,26 @@ int main(int argc, char **argv) {
   sample.gyro_dps=.13*180/pi;
   assert(!bench_sample_ok(sample));
   assert(bench_sample_ok(sample,false,false,true));
-  assert(!bench_sample_ok(sample,true,false,true));
-  sample.gyro_dps=.16*180/pi;
+  assert(!bench_sample_ok(sample,true,false,false));
+  assert(bench_sample_ok(sample,true,false,true));
+  sample.gyro_dps=.161443*180/pi;
+  assert(bench_sample_ok(sample,false,false,true));
+  sample.gyro_dps=.21*180/pi;
   assert(std::string(bench_sample_violation(sample,false,false,true))=="yaw_rate");
+  GroundYawPersistence yaw_guard;
+  for(double gyro:{.1875,-.3125,-.0625,1.875,-1.5625,-4.3125,2.8125,
+                   -4.5625,8.0625,-5.875,9.25}) {
+    sample.sequence++;sample.imu_ms+=40;sample.gyro_dps=gyro;
+    assert(bench_sample_ok(sample,false,false,true));
+    assert(!yaw_guard.update(sample));
+  }
+  GroundYawPersistence sustained;
+  sample.gyro_dps=.13*180/pi;
+  for(int i=0;i<3;++i) {
+    sample.sequence++;sample.imu_ms+=40;
+    assert(sustained.update(sample)==(i==2));
+    if(i==0)assert(!sustained.update(sample)); // duplicate does not count
+  }
   sample.gyro_dps=0;
   sample.delta_ticks=15;sample.speed=bench_count_speed(sample);
   assert(!bench_sample_ok(sample,false,true,true));
