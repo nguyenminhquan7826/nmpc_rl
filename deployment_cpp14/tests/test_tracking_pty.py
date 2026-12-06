@@ -136,7 +136,11 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,corrupt_after_arm=True)
  def test_bench_steering(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False):
+ def test_ground_rehearsal(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True)
+ def test_ground_rehearsal_corrupt_after_arm(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,corrupt_after_arm=True)
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -151,8 +155,9 @@ class TrackingPTY(unittest.TestCase):
    if hil:transport.append('--tracking-neutral-hil')
    if rehearsal:transport+=['--tracking-bench-rehearsal','--x0','0','--y0','0','--yaw0-deg','0']
    if velocity80:transport.append('--bench-velocity80')
-   if steering:
-    transport+=['--bench-steering','--y0','.03','--yaw0-deg','5']
+   if steering:transport.append('--bench-steering')
+   if steering and not ground:transport+=['--y0','.03','--yaw0-deg','5']
+   if ground:transport.append('--tracking-ground-rehearsal')
    proc=subprocess.Popen([str(EXE),*args,'--device',os.ttyname(slave),
      *transport,'--tracking-pty-steps',str(steps),'--duration','8','--mode','fixed'],
      stdin=keys[1] if rehearsal else None,
@@ -296,7 +301,11 @@ class TrackingPTY(unittest.TestCase):
      with (p/'out/tracking_control.csv').open() as f:controls=list(csv.DictReader(f))
      self.assertEqual(len(controls),steps)
      self.assertEqual(summary['bench_steering_enabled'],str(int(steering)))
-     if steering:self.assertTrue(any(int(r['servo_request'])!=75 for r in controls))
+     if steering and not ground:self.assertTrue(any(int(r['servo_request'])!=75 for r in controls))
+     if ground:
+      self.assertEqual(summary['ground_test'],'0')
+      self.assertEqual(summary['ground_rehearsal'],'1')
+      self.assertEqual(summary['state_source'],'synthetic_ground_pty')
      self.assertTrue(any(abs(float(r['state0'])-float(vel[r['packet_seq']]['raw_vx']))>1e-4 for r in controls))
      for r in controls:
       self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
@@ -354,6 +363,23 @@ class TrackingPTY(unittest.TestCase):
        ['--bench-steering','--confirm-raised-wheels-steering-cutoff-ready'],
        ['--confirm-raised-wheels-steering-cutoff-ready'],
        ['--bench-steering','--bench-velocity80','--confirm-raised-wheels-steering-cutoff-ready','--mode','critic_adapt']]:
+    r=subprocess.run(common+extra,capture_output=True,text=True)
+    self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
+    self.assertFalse((p/'out').exists())
+ def test_ground_cli_rejects_unsafe_options(self):
+  with tempfile.TemporaryDirectory() as d:
+   p=Path(d);args=setup(p)
+   common=[str(EXE),*args,'--device','/dev/ttyACM0','--tracking-ground-test',
+           '--tracking-bench-steps','5','--x0','0','--y0','0','--yaw0-deg','0',
+           '--duration','10']
+   good=['--bench-velocity80','--bench-steering','--confirm-clear-ground-cutoff-ready']
+   for extra in [
+       ['--bench-velocity80','--bench-steering'],
+       ['--bench-velocity80','--confirm-clear-ground-cutoff-ready'],
+       good+['--tracking-bench-steps','6'],
+       good+['--drive'],
+       good+['--tracking-raised-bench'],
+       good+['--mode','critic_adapt']]:
     r=subprocess.run(common+extra,capture_output=True,text=True)
     self.assertNotEqual(r.returncode,0,r.stdout+r.stderr)
     self.assertFalse((p/'out').exists())
