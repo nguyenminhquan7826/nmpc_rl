@@ -181,7 +181,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   Telemetry fault_last{};
   bool fault_have_sample=false, operator_start=false, operator_stop=false;
   double bench_arm_time=-1, bench_peak_speed=0,bench_peak_window=0,bench_peak_count=0;
-  double bench_peak_yaw_rate=0;
+  double bench_peak_yaw_rate=0,bench_peak_v80=0;
+  std::size_t ground_speed_transients=0;
   std::string bench_guard_detail="none";
   GroundYawPersistence ground_yaw;
   Telemetry bench_last{};
@@ -423,6 +424,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     std::abs(t.gyro_dps*pi/180)>.1)) {
       fail("neutral_motion_or_output");return;
     }
+    const bool ground_speed_active=ground&&wire==WirePhase::Active&&
+        (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking);
+    const bool speed_candidate=ground_speed_active&&
+        (t.speed>=bench_measured_max||bench_count_speed(t)>=bench_measured_max);
+    // No allowance for successive high raw samples, gaps or missing history.
+    const bool isolated_speed=bench_have_sample&&t.sequence-bench_last.sequence==1&&
+        t.enc_ms-bench_last.enc_ms==40&&bench_last.speed<bench_measured_max&&
+        bench_count_speed(bench_last)<bench_measured_max;
     if(count_guard) {
       bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
@@ -432,12 +441,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking||
            flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped);
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
-      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving)) {
+      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate)) {
         bench_guard_detail=violation;
         events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<violation
               <<",raw="<<t.speed<<",count="<<bench_count_speed(t)
               <<",yaw_radps="<<t.gyro_dps*pi/180<<",yaw_limit="
               <<(ground_moving?ground_moving_yaw_rate_max:bench_yaw_rate_max)
+              <<",raw_limit="<<(speed_candidate&&t.enc_interval_ms==10?
+                                    ground_raw_transient_max:bench_measured_max)
               <<",servo="<<t.servo_deg<<",pwm="<<t.pwm<<",dt="<<t.enc_interval_ms
               <<",delta_ticks="<<t.delta_ticks<<'\n';
         events.flush();
@@ -455,7 +466,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       odometry_status=status;
       events<<now()<<",odometry_rejected,"<<t.sequence<<','<<t.enc_ms
             <<','<<t.imu_ms<<','<<status<<'\n';events.flush();
-      if (odom.faulted()) fail("pty_odometry_fault");
+      if(speed_candidate) {bench_guard_detail="raw_speed_unverified";fail("bench_speed_count_or_output_guard");}
+      else if (odom.faulted()) fail("pty_odometry_fault");
       return;
     }
     if(ground&&wire==WirePhase::Active&&
@@ -480,6 +492,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           newer(bench_last.enc_ms,bench_stop_ack_ms)&&
           newer(bench_last.read_start_ms,bench_stop_ack_ms);
         if(!std::isfinite(window)||window<(post_stop_window?-.01:0)||window>=bench_measured_max) {
+          bench_guard_detail="window_speed";
+          events<<now()<<",bench_guard_detail,"<<t.sequence<<",window_speed,v40_or_interval="<<window<<'\n';events.flush();
           fail("bench_window_speed_guard");return;
         }
          if((wire==WirePhase::WaitHealthy||wire==WirePhase::PostArm)&&window>.01) {
@@ -496,6 +510,26 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if(std::isfinite(model_vx)) velocity_log<<model_vx;
       velocity_log<<','<<e.valid<<','<<e.reset<<'\n';
       velocity_log.flush();ensure(bool(velocity_log),"Velocity log failed");
+      if(ground_speed_active&&std::isfinite(e.v80)) {
+        bench_peak_v80=std::max(bench_peak_v80,std::abs(e.v80));
+        if(e.v80>=bench_measured_max||e.v80<0) {
+          bench_guard_detail="window80_speed";
+          events<<now()<<",bench_guard_detail,"<<t.sequence<<",window80_speed,v80="<<e.v80<<'\n';
+          events.flush();fail("bench_window_speed_guard");return;
+        }
+      }
+      if(speed_candidate) {
+        if(!ground_speed_windows_ok(e.v40,e.v80,isolated_speed)) {
+          bench_guard_detail="raw_speed_unverified_or_repeated";
+          events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<bench_guard_detail
+                <<",raw="<<t.speed<<",v40="<<e.v40<<",v80="<<e.v80
+                <<",isolated="<<isolated_speed<<'\n';
+          events.flush();fail("bench_speed_count_or_output_guard");return;
+        }
+        ++ground_speed_transients;
+        events<<now()<<",ground_speed_transient,"<<t.sequence<<",raw="<<t.speed
+              <<",v40="<<e.v40<<",v80="<<e.v80<<'\n';events.flush();
+      }
       if(wire==WirePhase::WaitHealthy && !std::isfinite(model_vx)) {
         neutral_ready_samples=0;operator_start=false;
       }
@@ -873,6 +907,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_peak_abs_yaw_rate_radps="<<bench_peak_yaw_rate
          <<"\nground_moving_yaw_limit_radps="<<(ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
          <<"\nground_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
+         <<"\nground_raw_transient_limit_mps="<<ground_raw_transient_max
+         <<"\nground_speed_transients="<<ground_speed_transients
+         <<"\nbench_peak_v80_mps="<<bench_peak_v80
          <<"\nbench_peak_abs_speed_mps="<<bench_peak_speed
          <<"\nbench_peak_count_speed_mps="<<bench_peak_count
          <<"\nbench_peak_window_speed_mps="<<bench_peak_window
