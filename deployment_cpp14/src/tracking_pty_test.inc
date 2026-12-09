@@ -11,7 +11,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
   const bool arc=o.ground_arc_050m;
-  constexpr double arc_radius=4.0;
+  const double arc_radius=o.ground_arc_r2?2.0:4.0;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const double active_limit=o.ground_straight_1m?14.0:short_route?8.0:2.5;
@@ -547,7 +547,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
-    if(ground&&(!first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?route_travel_limit:.25)||
+    if(ground&&(!(o.ground_arc_r2?ground_arc_pose_ok(pose,initial[4],initial[5],initial[2],arc_radius,route_travel_limit):
+                   first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?route_travel_limit:.25))||
                 (short_route&&pose.travel>route_travel_limit))) {
       fail("ground_odometry_envelope");return;
     }
@@ -918,6 +919,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_short_route="<<short_route
          <<"\nground_straight_1m="<<o.ground_straight_1m
          <<"\nground_arc_050m="<<arc
+         <<"\nground_arc_r2="<<o.ground_arc_r2
+         <<"\nground_arc_corridor="<<o.ground_arc_r2
          <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
          <<"\nground_route_length_m="<<(short_route?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
