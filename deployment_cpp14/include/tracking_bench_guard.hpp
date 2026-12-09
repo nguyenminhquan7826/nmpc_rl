@@ -26,7 +26,7 @@ inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0,d
   return std::isfinite(along)&&std::isfinite(lateral)&&std::isfinite(yaw)&&
          along>=-.01&&along<=along_max&&std::abs(lateral)<=.05&&std::abs(yaw)<=.15;
 }
-// Bounded left circular corridor; only used for explicit R2 route.
+// Bounded left circular corridor; only used for explicit R2/R1.5 routes.
 inline bool ground_arc_pose_ok(const Pose &p,double x0,double y0,double yaw0,
                                double radius,double progress_max) {
   if(!std::isfinite(radius)||radius<=0||!std::isfinite(progress_max)||progress_max<=0||
