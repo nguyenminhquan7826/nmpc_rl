@@ -178,6 +178,8 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,vmin025=True,low_ticks=2)
  def test_ground_arc_r1_original_floor_stops_four_counts(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,low_ticks=4)
+ def test_ground_arc_r1_servo30_vref010(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,servo30=True,vmin025=True,vref010=True)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -194,7 +196,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   ref_speed=.065 if slow else .1
@@ -222,6 +224,7 @@ class TrackingPTY(unittest.TestCase):
    if servo25:transport.append('--ground-servo25')
    if servo30:transport.append('--ground-servo30-yaw2x')
    if vmin025:transport.append('--ground-vmin025')
+   if vref010:transport.append('--ground-vref010')
    if curve_startup:transport.append('--ground-curve-startup')
    if slow:transport.append('--ground-slow-r1' if arc_radius==1. else '--ground-slow-r15')
    if yaw015:transport.append('--ground-arc-yaw015' if arc_radius==1. else '--ground-r15-yaw015')
@@ -309,7 +312,7 @@ class TrackingPTY(unittest.TestCase):
        last=req;speed=float(f[4]);servo=int(f[5]);run_servos.append(servo)
        if rehearsal:
         self.assertGreaterEqual(speed,0)
-        self.assertLessEqual(speed,.0699 if slow else .10)
+        self.assertLessEqual(speed,.0699 if slow else .0999 if vref010 else .10)
         if steering:self.assertTrue((45<=servo<=105) if servo30 else (50<=servo<=100) if servo25 else (52<=servo<=98) if wide else (70<=servo<=80))
         else:self.assertEqual(servo,75)
        if neutral:
@@ -389,6 +392,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['ground_servo25'],str(int(servo25 and not servo30)))
      self.assertEqual(summary['ground_servo30_yaw2x'],str(int(servo30)))
      self.assertEqual(summary['ground_vmin025'],str(int(vmin025)))
+     self.assertEqual(summary['ground_vref010'],str(int(vref010)))
+     self.assertAlmostEqual(float(summary['ground_command_cap_mps']),.0699 if slow else .0999)
      self.assertAlmostEqual(float(summary['tracking_speed_floor_mps']),.025 if vmin025 else .05)
      self.assertEqual(summary['ground_curve_startup'],str(int(curve_startup)))
      self.assertEqual(summary['ground_slow_r15'],str(int(slow and arc_radius==1.5)))
@@ -471,7 +476,7 @@ class TrackingPTY(unittest.TestCase):
        self.assertEqual(int(r['servo_request']),75)
        self.assertAlmostEqual(float(r['control1']),0.,places=6)
        self.assertEqual(float(r['applied1']),0.)
-      self.assertLessEqual(float(r['speed_request']),.0699 if slow else .1)
+      self.assertLessEqual(float(r['speed_request']),.0699 if slow else .0999 if vref010 else .1)
     self.assertLessEqual(float(summary['tracking_phase_trim_max_ms']),3.00001)
    finally:
     if proc.poll() is None:proc.kill();proc.wait()
@@ -541,6 +546,7 @@ class TrackingPTY(unittest.TestCase):
        good+['--ground-servo25'],
         good+['--ground-servo30-yaw2x'],
         good+['--ground-vmin025'],
+        good+['--ground-vref010'],
        good+['--ground-curve-startup'],
        good+['--ground-slow-r15'],
         good+['--ground-slow-r1'],
