@@ -22,6 +22,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool use_v80=o.bench_velocity80;
   const bool allow_steering=o.bench_steering;
   const bool wide=o.ground_steering_20deg;
+  const bool curve_startup=o.ground_curve_startup;
+  const int startup_target=curve_startup?75+10*integer(config,"servo_sign",-1,1):75;
+  if(curve_startup) {
+    const int sign=integer(config,"servo_sign",-1,1);
+    ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<.001,
+           "Startup steering does not match R1.5 curvature");
+    int prev=75;
+    for(int i=1;i<=5;++i) {
+      const int servo=75+2*i*sign;
+      const double delta=wheel_angle(servo,sign), change=delta-wheel_angle(prev,sign);
+      ensure(delta>=config.at("input_lower").at(1)&&delta<=config.at("input_upper").at(1)&&
+             std::abs(delta)<=scalar(config,"max_steering")&&
+             change>=config.at("du_lower").at(1)&&change<=config.at("du_upper").at(1)&&
+             bench_servo_ok(servo,true,wide),"Startup steering outside configured bounds");
+      prev=servo;
+    }
+  }
   const bool count_guard=bench || (rehearsal && use_v80);
   const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
@@ -150,7 +167,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,.05,.15,operator_gate,use_v80);
+  TrackingFlow flow(session,.05,.15,operator_gate,use_v80,startup_target);
   velocity_shadow::VelocityShadow estimator;
   std::ofstream velocity_log;
   if(use_v80) {
@@ -448,10 +465,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       bench_peak_speed=std::max(bench_peak_speed,std::abs(t.speed));
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
       const bool steering_phase=allow_steering&&wire==WirePhase::Active&&
-          (flow.phase()==TrackingPhase::Tracking||flow.phase()==TrackingPhase::Stop);
+          (flow.phase()==TrackingPhase::Tracking||flow.phase()==TrackingPhase::Stop||
+           (curve_startup&&flow.phase()==TrackingPhase::Start));
       const bool ground_moving=ground&&wire==WirePhase::Active&&
           (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking||
            flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped);
+      if(curve_startup&&wire==WirePhase::Active&&flow.phase()==TrackingPhase::Start&&
+         (t.servo_deg<std::min(75,startup_target)||t.servo_deg>std::max(75,startup_target))) {
+        bench_guard_detail="startup_servo_range";fail("bench_speed_count_or_output_guard");return;
+      }
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
       if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide)) {
         bench_guard_detail=violation;
@@ -845,7 +867,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       if (flow.phase()==TrackingPhase::Start && now()+1e-9>=next_send &&
           flow.startup_sent(port.sequence+1,now())) {
-        emit("RUN",flow.startup_request(),75);
+        emit("RUN",flow.startup_request(),flow.startup_servo());
+        if(curve_startup) {events<<now()<<",curve_startup_servo,"<<flow.startup_servo()<<'\n';events.flush();}
         ++startup_runs;next_send=now()+session.period();
       } else if (flow.phase()==TrackingPhase::Tracking && slots.admit(now())) {
         const auto begin=now();
@@ -923,6 +946,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_r2="<<o.ground_arc_r2
          <<"\nground_arc_r15="<<o.ground_arc_r15
          <<"\nground_arc_corridor="<<arc_corridor
+         <<"\nground_curve_startup="<<curve_startup
+         <<"\nstartup_servo_target="<<startup_target
          <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
          <<"\nground_route_length_m="<<(short_route?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
