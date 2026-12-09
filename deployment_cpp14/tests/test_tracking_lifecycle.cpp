@@ -85,10 +85,10 @@ int main() {
   assert(l.phase()==TrackingPhase::Stopped);
   assert(!l.begin_after_arm(tel(30,2000,0),1.1));
 
-  for(int target:{65,85,60,90}) {
-    TrackingLifecycle curved(.05,.15,.08,.01,.08,false,target);
+  for(int target:{65,85,60,90,55,95}) {
+    TrackingLifecycle curved(.05,.15,std::abs(target-75)==20?.065:.08,.01,.08,false,target);
     assert(curved.begin_after_arm(tel(1,1000,0),0));
-    for(unsigned i=0;i<10;++i) {
+    for(unsigned i=0;i<(std::abs(target-75)==20?12U:10U);++i) {
       const double now=.08*i;
       const unsigned ms=1000+80*i,seq=10+i;
       assert(curved.startup_sent(seq,0,now));
