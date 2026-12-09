@@ -48,8 +48,9 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
          "Invalid bounded speed profile");
   ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && (bench_speed_limit_==.10||bench_speed_limit_==.07)),
          "Servo25 requires bounded wide tracking");
-  ensure(!servo30_ || (servo25_ && wide_steering_ && bench_command_constraint_ && bench_speed_limit_==.07),
-         "Full servo requires low-speed bounded tracking");
+  ensure(!servo30_ || (servo25_ && wide_steering_ && bench_command_constraint_ &&
+         (bench_speed_limit_==.07 || (bench_speed_limit_==.10 && vx_min==.025))),
+         "Full servo requires bounded low-speed tracking or explicit 0.025 floor at standard speed");
   if (bench_allow_steering_) {
     const double cap=std::abs(wheel_angle(ground_servo_max(wide_steering_,servo25_,servo30_),limits_.servo_sign));
     ensure(!wide_steering_ || cap<=(servo30_?ground_servo30_steering_limit:servo25_?ground_servo25_steering_limit:ground_wide_steering_limit), "Wide steering exceeds selected profile");
@@ -237,7 +238,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
     if (bench_command_constraint_ &&
-        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_,servo25_,servo30_) ||
+        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_,servo25_,servo30_,servo30_&&bench_speed_limit_==.10) ||
          step_.command.speed>bench_speed_limit_-.0001+1e-9 ||
          (!bench_allow_steering_ && std::abs(step_.control[1]) > 1e-6)))
       step_.command.clipped = true;
