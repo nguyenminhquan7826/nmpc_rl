@@ -73,6 +73,9 @@ int main(int argc,char **argv) {
     Pose tight{};tight.x=1.5*std::sin(.5/1.5);tight.y=1.5*(1-std::cos(.5/1.5));tight.yaw=.5/1.5;tight.travel=.5;
     assert(ground_arc_pose_ok(tight,0,0,0,1.5,.6));
     tight.yaw+=.16;assert(!ground_arc_pose_ok(tight,0,0,0,1.5,.6));
+    Pose r1{};r1.x=std::sin(.5);r1.y=1-std::cos(.5);r1.yaw=.5;r1.travel=.5;
+    assert(ground_arc_pose_ok(r1,0,0,0,1,.6));
+    r1.yaw+=.16;assert(!ground_arc_pose_ok(r1,0,0,0,1,.6));
   }
   // Both directions: original threshold, experimental threshold, hard ceiling.
   for(int direction:{-1,1}) {
