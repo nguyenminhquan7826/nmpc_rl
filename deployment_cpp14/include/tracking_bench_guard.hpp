@@ -63,10 +63,11 @@ inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false,b
   return allow_steering ? servo>=ground_servo_min(wide,servo25,servo30)&&
       servo<=ground_servo_max(wide,servo25,servo30) : servo==75;
 }
-inline bool bench_command_ok(double speed,int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false) {
-  return std::isfinite(speed)&&speed>=0&&speed<=(servo30?.0699:bench_request_max)&&bench_servo_ok(servo,allow_steering,wide,servo25,servo30);
+inline bool bench_command_ok(double speed,int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false) {
+  if(full_speed010&&!servo30)return false;
+  return std::isfinite(speed)&&speed>=0&&speed<=(servo30?(full_speed010?.0999:.0699):bench_request_max)&&bench_servo_ok(servo,allow_steering,wide,servo25,servo30);
 }
-inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false) {
+inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false) {
   if(line==command_frame(seq,"STOP",0,75)||line==command_frame(seq,"ARM",0,75))return true;
   const std::string prefix="CTL,1,"+std::to_string(seq)+",RUN,";
   if(line.compare(0,prefix.size(),prefix)!=0)return false;
@@ -76,7 +77,7 @@ inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_s
     const double speed=std::stod(payload,&used);
     if(used>=payload.size()||payload[used]!=',')return false;
     const int servo=std::stoi(payload.substr(used+1));
-    return bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30)&&
+    return bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30,full_speed010)&&
            line==command_frame(seq,"RUN",speed,servo);
   } catch (...) {return false;}
 }
