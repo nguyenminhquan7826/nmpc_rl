@@ -10,6 +10,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool hil=o.tracking_neutral_hil;
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
+  const bool arc=o.ground_arc_050m;
+  constexpr double arc_radius=4.0;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const double active_limit=o.ground_straight_1m?14.0:short_route?8.0:2.5;
@@ -26,18 +28,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(short_route?std::abs(path.end()-path.start()-route_length)<1e-8:path.end()-path.start()>=1,
            "Requires a straight reference of the selected route length");
     for (const auto &row:path.rows())
-      ensure(std::abs(path.curvature(row.s))<1e-9 && std::abs(row.state[0]-.1)<1e-9,
-             "HIL requires straight reference at 0.1 m/s");
+      ensure(std::abs(path.curvature(row.s)-(arc?1.0/arc_radius:0.0))<1e-9 &&
+             std::abs(row.state[0]-.1)<1e-9,
+             "Ground/HIL requires selected reference curvature at 0.1 m/s");
   }
   if(short_route) {
     const auto &start=path.rows().front().state;
     for(const auto &row:path.rows()) {
       const double ds=row.s-path.start();
-      ensure(std::hypot(row.state[4]-start[4]-ds*std::cos(start[2]),
-                        row.state[5]-start[5]-ds*std::sin(start[2]))<1e-6 &&
-             std::abs(std::atan2(std::sin(row.state[2]-start[2]),
-                                 std::cos(row.state[2]-start[2])))<1e-6,
-             "Short route geometry must be a straight line along initial heading");
+      const double turn=arc?ds/arc_radius:0.0;
+      const double local_x=arc?arc_radius*std::sin(turn):ds;
+      const double local_y=arc?arc_radius*(1-std::cos(turn)):0.0;
+      const double expected_x=start[4]+local_x*std::cos(start[2])-local_y*std::sin(start[2]);
+      const double expected_y=start[5]+local_x*std::sin(start[2])+local_y*std::cos(start[2]);
+      const double heading_error=row.state[2]-start[2]-turn;
+      ensure(std::hypot(row.state[4]-expected_x,row.state[5]-expected_y)<1e-6 &&
+             std::abs(std::atan2(std::sin(heading_error),std::cos(heading_error)))<1e-6,
+             "Ground route geometry inconsistent with selected straight/arc profile");
     }
   }
   if(ground) {
@@ -815,9 +822,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           const auto &p=odom.pose();
           const double along=(p.x-initial[4])*std::cos(initial[2])+
                              (p.y-initial[5])*std::sin(initial[2]);
-          route_goal_reached=(session.reached()||flow.proposal().reached)&&along>=route_length-.03-1e-8;
+          const double lateral=-(p.x-initial[4])*std::sin(initial[2])+
+                                 (p.y-initial[5])*std::cos(initial[2]);
+          const double progress=arc?arc_radius*std::atan2(along,arc_radius-lateral):along;
+          const double arc_cte=arc?std::abs(std::hypot(along,arc_radius-lateral)-arc_radius):0.0;
+          route_goal_reached=(session.reached()||flow.proposal().reached)&&
+               progress>=route_length-.03-1e-8&&(!arc||arc_cte<=.02);
           if(!route_goal_reached){fail("short_route_step_limit");continue;}
-          events<<now()<<",short_route_goal,"<<flow.transitions()<<','<<along<<'\n';
+          events<<now()<<",short_route_goal,"<<flow.transitions()<<','<<progress<<'\n';
           events.flush();
         }
         const auto seq=port.sequence+1;
@@ -899,6 +911,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_steering_enabled="<<allow_steering
          <<"\nground_short_route="<<short_route
          <<"\nground_straight_1m="<<o.ground_straight_1m
+         <<"\nground_arc_050m="<<arc
+         <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
          <<"\nground_route_length_m="<<(short_route?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
