@@ -16,7 +16,7 @@ constexpr int ground_wide_servo_min=52, ground_wide_servo_max=98;
 constexpr double ground_wide_steering_limit=20*pi/180;
 constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.20;
 constexpr double ground_sustained_yaw_rate_max=.10;
-// Experimental R1.5 TRACKING profile only; never changes hard ceiling.
+// Experimental R1/R1.5 TRACKING profile only; never changes hard ceiling.
 constexpr double ground_r15_tracking_yaw_rate_max=.15;
 // First ground test: encoder/IMU odometry envelope, not an independent
 // position or collision detector. Physical cutoff and clear space required.
@@ -28,7 +28,7 @@ inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0,d
   return std::isfinite(along)&&std::isfinite(lateral)&&std::isfinite(yaw)&&
          along>=-.01&&along<=along_max&&std::abs(lateral)<=.05&&std::abs(yaw)<=.15;
 }
-// Bounded left circular corridor; only used for explicit R2/R1.5 routes.
+// Bounded left circular corridor; only used for explicit R2/R1.5/R1 routes.
 inline bool ground_arc_pose_ok(const Pose &p,double x0,double y0,double yaw0,
                                double radius,double progress_max) {
   if(!std::isfinite(radius)||radius<=0||!std::isfinite(progress_max)||progress_max<=0||
