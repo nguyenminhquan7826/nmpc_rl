@@ -25,6 +25,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool use_v80=o.bench_velocity80;
   const bool allow_steering=o.bench_steering;
   const bool wide=o.ground_steering_20deg;
+  const bool servo25=o.ground_servo25;
   const bool curve_startup=o.ground_curve_startup;
   const int startup_offset=o.ground_arc_r1?15:10;
   const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
@@ -39,7 +40,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       ensure(delta>=config.at("input_lower").at(1)&&delta<=config.at("input_upper").at(1)&&
              std::abs(delta)<=scalar(config,"max_steering")&&
              change>=config.at("du_lower").at(1)&&change<=config.at("du_upper").at(1)&&
-             bench_servo_ok(servo,true,wide),"Startup steering outside configured bounds");
+             bench_servo_ok(servo,true,wide,servo25),"Startup steering outside configured bounds");
       prev=servo;
     }
   }
@@ -140,6 +141,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.bench_only=bench||(rehearsal&&allow_steering);
   port.bench_allow_steering=allow_steering;
   port.wide_steering=wide;
+  port.servo25=servo25;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -258,7 +260,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
     if((bench||allow_steering)&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide)&&
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide,servo25)&&
              (!slow||speed<=.0699+1e-9),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
@@ -480,7 +482,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         bench_guard_detail="startup_servo_range";fail("bench_speed_count_or_output_guard");return;
       }
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
-      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide)) {
+      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide,servo25)) {
         bench_guard_detail=violation;
         events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<violation
               <<",raw="<<t.speed<<",count="<<bench_count_speed(t)
@@ -915,7 +917,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide)||
+        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25)||
             (slow&&command.speed>.0699+1e-9))) {
           fail("bench_command_limit");continue;
         }
@@ -952,10 +954,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
-         <<"\nground_steering_20deg="<<wide
-         <<"\ntracking_servo_min="<<(allow_steering?(wide?ground_wide_servo_min:bench_servo_min):75)
-         <<"\ntracking_servo_max="<<(allow_steering?(wide?ground_wide_servo_max:bench_servo_max):75)
-         <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(wide?ground_wide_servo_max:bench_servo_max))*180/pi:0.)
+         <<"\nground_steering_20deg="<<(wide&&!servo25)
+         <<"\nground_servo25="<<servo25
+         <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25):75)
+         <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25):75)
+         <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
          <<"\nground_straight_1m="<<o.ground_straight_1m
          <<"\nground_arc_050m="<<arc
