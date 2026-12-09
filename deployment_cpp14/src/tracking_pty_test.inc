@@ -20,6 +20,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool operator_gate=rehearsal||bench;
   const bool use_v80=o.bench_velocity80;
   const bool allow_steering=o.bench_steering;
+  const bool wide=o.ground_steering_20deg;
   const bool count_guard=bench || (rehearsal && use_v80);
   const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
@@ -116,6 +117,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.neutral_only=neutral;
   port.bench_only=bench||(rehearsal&&allow_steering);
   port.bench_allow_steering=allow_steering;
+  port.wide_steering=wide;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -234,7 +236,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
     if((bench||allow_steering)&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering),
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
       ensure(bench_arm_time>=0&&now()-bench_arm_time<active_limit&&now()<o.duration,
@@ -450,7 +452,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking||
            flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped);
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
-      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate)) {
+      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide)) {
         bench_guard_detail=violation;
         events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<violation
               <<",raw="<<t.speed<<",count="<<bench_count_speed(t)
@@ -873,7 +875,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo,allow_steering)) {
+        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo,allow_steering,wide)) {
           fail("bench_command_limit");continue;
         }
         // Include the preceding feedback/learning and all proposal work.
@@ -909,6 +911,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
+         <<"\nground_steering_20deg="<<wide
+         <<"\ntracking_servo_min="<<(allow_steering?(wide?ground_wide_servo_min:bench_servo_min):75)
+         <<"\ntracking_servo_max="<<(allow_steering?(wide?ground_wide_servo_max:bench_servo_max):75)
+         <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(wide?ground_wide_servo_max:bench_servo_max))*180/pi:0.)
          <<"\nground_short_route="<<short_route
          <<"\nground_straight_1m="<<o.ground_straight_1m
          <<"\nground_arc_050m="<<arc
