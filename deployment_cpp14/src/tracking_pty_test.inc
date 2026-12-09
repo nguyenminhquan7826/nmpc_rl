@@ -11,8 +11,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
   const bool arc=o.ground_arc_050m;
-  const double arc_radius=o.ground_arc_r15?1.5:o.ground_arc_r2?2.0:4.0;
-  const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15;
+  const double arc_radius=o.ground_arc_r1?1.0:o.ground_arc_r15?1.5:o.ground_arc_r2?2.0:4.0;
+  const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const bool slow=o.ground_slow_r15;
@@ -26,14 +26,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool allow_steering=o.bench_steering;
   const bool wide=o.ground_steering_20deg;
   const bool curve_startup=o.ground_curve_startup;
-  const int startup_target=curve_startup?75+10*integer(config,"servo_sign",-1,1):75;
+  const int startup_offset=o.ground_arc_r1?15:10;
+  const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
   if(curve_startup) {
     const int sign=integer(config,"servo_sign",-1,1);
-    ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<.001,
-           "Startup steering does not match R1.5 curvature");
+    ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<(o.ground_arc_r1?.006:.001),
+           "Startup steering does not match selected curvature");
     int prev=75;
-    for(int i=1;i<=5;++i) {
-      const int servo=75+2*i*sign;
+    for(int i=2;i<startup_offset+2;i+=2) {
+      const int servo=75+std::min(i,startup_offset)*sign;
       const double delta=wheel_angle(servo,sign), change=delta-wheel_angle(prev,sign);
       ensure(delta>=config.at("input_lower").at(1)&&delta<=config.at("input_upper").at(1)&&
              std::abs(delta)<=scalar(config,"max_steering")&&
@@ -960,6 +961,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_050m="<<arc
          <<"\nground_arc_r2="<<o.ground_arc_r2
          <<"\nground_arc_r15="<<o.ground_arc_r15
+         <<"\nground_arc_r1="<<o.ground_arc_r1
          <<"\nground_arc_corridor="<<arc_corridor
          <<"\nground_curve_startup="<<curve_startup
          <<"\nground_slow_r15="<<slow
@@ -980,7 +982,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_guard_detail="<<bench_guard_detail
          <<"\nbench_peak_abs_yaw_rate_radps="<<bench_peak_yaw_rate
          <<"\nground_moving_yaw_limit_radps="<<(ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
-         <<"\nground_r15_yaw015="<<r15_yaw015
+         <<"\nground_r15_yaw015="<<(r15_yaw015&&o.ground_arc_r15)
+         <<"\nground_arc_yaw015="<<r15_yaw015
          <<"\nground_startup_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
          <<"\nground_sustained_yaw_limit_radps="<<(r15_yaw015?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
          <<"\nground_raw_transient_limit_mps="<<ground_raw_transient_max
