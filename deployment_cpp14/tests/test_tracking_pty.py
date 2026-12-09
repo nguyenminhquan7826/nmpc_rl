@@ -172,6 +172,12 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,yaw_spike=19.,yaw_samples=3)
  def test_ground_arc_r1_servo30_yaw_hard(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,yaw_spike=24.)
+ def test_ground_arc_r1_reduced_floor_allows_four_counts(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,vmin025=True,low_ticks=4)
+ def test_ground_arc_r1_reduced_floor_stops_two_counts(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,vmin025=True,low_ticks=2)
+ def test_ground_arc_r1_original_floor_stops_four_counts(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True,servo30=True,low_ticks=4)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -188,7 +194,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   ref_speed=.065 if slow else .1
@@ -215,6 +221,7 @@ class TrackingPTY(unittest.TestCase):
    if wide:transport.append('--ground-steering-20deg')
    if servo25:transport.append('--ground-servo25')
    if servo30:transport.append('--ground-servo30-yaw2x')
+   if vmin025:transport.append('--ground-vmin025')
    if curve_startup:transport.append('--ground-curve-startup')
    if slow:transport.append('--ground-slow-r1' if arc_radius==1. else '--ground-slow-r15')
    if yaw015:transport.append('--ground-arc-yaw015' if arc_radius==1. else '--ground-r15-yaw015')
@@ -232,6 +239,8 @@ class TrackingPTY(unittest.TestCase):
    total_ticks=0;coast_next=0;yaw_sent=0;run_servos=[]
    yaw_hard=abs(yaw_spike)*math.pi/180>(.40 if servo30 else .20)
    yaw_fault=yaw_hard or (yaw_samples>=3 and abs(yaw_spike)*math.pi/180>(.30 if servo30 else .15 if yaw015 else .10))
+   low_sent=False
+   low_fault=low_ticks is not None and low_ticks*math.pi*.065*(13/38)/(11*4*19)/.01<(.025 if vmin025 else .05)
    speed_sent=0
    speed_fault=speed_spikes>1 or (speed_spikes>0 and spike_ticks>=16)
    start=time.monotonic();next_tel=None
@@ -259,6 +268,9 @@ class TrackingPTY(unittest.TestCase):
        delta_ticks=10 if not slow and speed>=.07 else round(speed*.01/d)
        reported=round(delta_ticks*d/.01,4)
        total_ticks+=4*delta_ticks+(2 if speed>=(.05 if slow else .07) else 0)
+       if low_ticks is not None and not low_sent and len(run_servos)>16:
+        total_ticks+=low_ticks-delta_ticks
+        delta_ticks=low_ticks;reported=round(delta_ticks*d/.01,4);low_sent=True
        if speed_spikes and speed>=.07 and speed_sent<speed_spikes:
         # 15 ticks during the last 10 ms, but 42 over all 40 ms.
         delta_ticks=spike_ticks;reported=round(delta_ticks*d/.01,4)
@@ -314,7 +326,7 @@ class TrackingPTY(unittest.TestCase):
      time.sleep(.0005)
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
-    self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault else 0,out+err+str(summary))
+    self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault or low_fault else 0,out+err+str(summary))
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
     self.assertEqual(actions.count('ARM'),1)
@@ -322,6 +334,16 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['pre_sync_invalid_tel'],'1')
      self.assertEqual(summary['pre_arm_invalid_tel'],'1')
      self.assertEqual(summary['last_tel_parse_error'],'CRC mismatch')
+    if low_ticks is not None:
+     self.assertTrue(low_sent)
+     self.assertAlmostEqual(float(summary['tracking_speed_floor_mps']),.025 if vmin025 else .05)
+     if low_fault:
+      self.assertEqual(summary['reason'],'tracking_speed_outside_domain')
+      self.assertIn(',tracking_speed_floor_detail,',(p/'out/events.csv').read_text())
+      self.assertEqual(summary['stop_ack'],'1')
+      self.assertEqual(summary['stationary_confirmed'],'1')
+      self.assertGreater(int(summary['tracking_transitions']),0)
+      return
     if speed_spikes:
      self.assertEqual(speed_sent,speed_spikes)
      self.assertEqual(summary['ground_speed_transients'],str(0 if spike_ticks>=16 else 1))
@@ -366,6 +388,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['ground_steering_20deg'],str(int(wide and not servo25)))
      self.assertEqual(summary['ground_servo25'],str(int(servo25 and not servo30)))
      self.assertEqual(summary['ground_servo30_yaw2x'],str(int(servo30)))
+     self.assertEqual(summary['ground_vmin025'],str(int(vmin025)))
+     self.assertAlmostEqual(float(summary['tracking_speed_floor_mps']),.025 if vmin025 else .05)
      self.assertEqual(summary['ground_curve_startup'],str(int(curve_startup)))
      self.assertEqual(summary['ground_slow_r15'],str(int(slow and arc_radius==1.5)))
      self.assertEqual(summary['ground_slow_r1'],str(int(slow and arc_radius==1.)))
@@ -516,6 +540,7 @@ class TrackingPTY(unittest.TestCase):
        good+['--ground-arc-yaw015'],
        good+['--ground-servo25'],
         good+['--ground-servo30-yaw2x'],
+        good+['--ground-vmin025'],
        good+['--ground-curve-startup'],
        good+['--ground-slow-r15'],
         good+['--ground-slow-r1'],
