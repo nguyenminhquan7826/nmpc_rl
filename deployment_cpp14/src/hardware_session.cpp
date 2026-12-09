@@ -12,10 +12,10 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
                                  unsigned seed, bool bench_command_constraint,
-                                 bool bench_allow_steering)
+                                 bool bench_allow_steering, bool wide_steering)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
       bench_command_constraint_(bench_command_constraint),
-      bench_allow_steering_(bench_allow_steering) {
+      bench_allow_steering_(bench_allow_steering), wide_steering_(wide_steering) {
   n_ = integer(c, "N", 1, 200);
   ts_ = scalar(c, "Ts");
   ensure(ts_ >= .04 && ts_ <= .1, "Hardware Ts must be 40..100ms");
@@ -40,8 +40,10 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
          "Bench command constraint requires fixed tracking");
   ensure(!bench_allow_steering_ || bench_command_constraint_,
          "Steering bench requires bounded fixed tracking");
+  ensure(!wide_steering_ || bench_allow_steering_, "Wide steering requires bounded steering");
   if (bench_allow_steering_) {
-    const double cap=std::abs(wheel_angle(bench_servo_max,limits_.servo_sign));
+    const double cap=std::abs(wheel_angle(wide_steering_?ground_wide_servo_max:bench_servo_max,limits_.servo_sign));
+    ensure(!wide_steering_ || cap<=ground_wide_steering_limit, "Wide steering exceeds 20 degrees");
     limits_.max_steering=std::min(limits_.max_steering,cap);
     config_["input_lower"][1]=std::max(lo[1],-limits_.max_steering);
     config_["input_upper"][1]=std::min(hi[1],limits_.max_steering);
@@ -224,7 +226,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
     if (bench_command_constraint_ &&
-        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_) ||
+        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_) ||
          (!bench_allow_steering_ && std::abs(step_.control[1]) > 1e-6)))
       step_.command.clipped = true;
     step_.applied = {(step_.command.speed - p.vx) / ts_ + drag_,
