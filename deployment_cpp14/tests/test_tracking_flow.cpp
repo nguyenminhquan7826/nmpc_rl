@@ -41,6 +41,19 @@ int main(int argc,char **argv) {
   assert(!bench_wire_ok(command_frame(7,"RUN",.05,76),7));
   assert(!bench_wire_ok(command_frame(8,"RUN",.05,75),7));
   assert(!bench_command_ok(NAN,75));
+  for(int servo:{52,98}) {
+    assert(!bench_command_ok(.1,servo,true));
+    assert(bench_command_ok(.1,servo,true,true));
+    assert(!bench_command_ok(.1,servo,false,true));
+    assert(bench_wire_ok(command_frame(7,"RUN",.1,servo),7,true,true));
+    assert(std::abs(wheel_angle(servo))<=ground_wide_steering_limit);
+  }
+  for(int servo:{51,99}) {
+    assert(!bench_command_ok(.1,servo,true,true));
+    assert(!bench_wire_ok(command_frame(7,"RUN",.1,servo),7,true,true));
+    assert(std::abs(wheel_angle(servo))>ground_wide_steering_limit);
+  }
+  assert(!bench_command_ok(.100001,52,true,true));
   auto a=tel(1,1000,0);a.enc_interval_ms=10;
   assert(bench_sample_ok(a));
   auto b=a;b.enc_ms=1040;b.total_ticks=40;b.delta_ticks=10;
