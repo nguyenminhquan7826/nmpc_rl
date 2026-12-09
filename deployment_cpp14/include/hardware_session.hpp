@@ -33,7 +33,7 @@ class HardwareSession {
   double ts_, end_, drag_, solve_budget_ms_;
   bool tracking_retry_;
   double bench_speed_limit_;
-  bool bench_command_constraint_, bench_allow_steering_, wide_steering_;
+  bool bench_command_constraint_, bench_allow_steering_, wide_steering_, servo25_;
   bool session_used_ = false, handoff_initialized_ = false;
   std::vector<double> state(const Pose &p) const;
 
@@ -42,7 +42,7 @@ public:
                   const ReferencePath &path, Mode mode, unsigned seed,
                   bool bench_command_constraint = false,
                   bool bench_allow_steering = false, bool wide_steering = false,
-                  double bench_speed_limit = .10);
+                  double bench_speed_limit = .10, bool servo25 = false);
   // Initialize the first tracking solve from the last acknowledged startup
   // request, rather than pretending the vehicle was already tracking.
   void initialize_tracking(const Pose &p, const StartupHandoff &handoff);
