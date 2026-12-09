@@ -16,6 +16,8 @@ constexpr int ground_wide_servo_min=52, ground_wide_servo_max=98;
 constexpr double ground_wide_steering_limit=20*pi/180;
 constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.20;
 constexpr double ground_sustained_yaw_rate_max=.10;
+// Experimental R1.5 TRACKING profile only; never changes hard ceiling.
+constexpr double ground_r15_tracking_yaw_rate_max=.15;
 // First ground test: encoder/IMU odometry envelope, not an independent
 // position or collision detector. Physical cutoff and clear space required.
 inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0,double along_max=.25) {
@@ -78,10 +80,10 @@ struct GroundYawPersistence {
   int direction=0;
   std::uint32_t last_ms=0,last_seq=0;
   bool have=false;
-  bool update(const Telemetry &t) {
+  bool update(const Telemetry &t,bool r15_tracking_profile=false) {
     const double r=t.gyro_dps*pi/180;
-    const int sign=r>ground_sustained_yaw_rate_max?1:
-                   r<-ground_sustained_yaw_rate_max?-1:0;
+    const double limit=r15_tracking_profile?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max;
+    const int sign=r>limit?1:r<-limit?-1:0;
     if(have) {
       const auto dt=t.imu_ms-last_ms, ds=t.sequence-last_seq;
       if(!dt||dt>=0x80000000U||!ds||ds>=0x80000000U)return false;
