@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -169,6 +169,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--ground-arc-050m") {
+      o.ground_arc_050m=true;continue;
+    }
     if (a == "--ground-straight-1m") {
       o.ground_straight_1m=true;continue;
     }
@@ -291,8 +294,9 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
-  ensure(!(o.ground_short_route&&o.ground_straight_1m),"Choose one ground route length");
-  if(o.ground_straight_1m)o.ground_short_route=true;
+  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)<=1,
+         "Choose one ground route");
+  if(o.ground_straight_1m||o.ground_arc_050m)o.ground_short_route=true;
   ensure(!o.ground_short_route || ((o.tracking_ground_test||o.ground_rehearsal)&&
          !o.bench_steps_set&&!o.tracking_pty_steps_set&&o.duration<=(o.ground_straight_1m?22:15)),
          "Short route requires ground transport, no explicit step count, <=15s");
@@ -387,6 +391,7 @@ int main(int argc, char **argv) {
                    "Optional --bench-steering: servo 70-80; requires --bench-velocity80 and matching confirmation.\n"
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
+                   "Stage20B: --ground-arc-050m; exact left circular arc 0.50m, radius 4m, <=15s total.\n"
                    "Stage20A: --ground-straight-1m instead of --ground-short-route or step count; exact 1.00m straight route, <=22s total.\n"
                    "Raised-wheel fixed test: --tracking-raised-bench --confirm-raised-wheels-servo-off-cutoff-ready\n"
                    "Requires explicit pose/inputs, --tracking-bench-steps 1-10, --duration <=10, /dev/ttyACM0. No floor driving.\n"
