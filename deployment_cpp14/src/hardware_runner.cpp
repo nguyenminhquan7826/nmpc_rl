@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_steering_20deg=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_steering_20deg=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -171,6 +171,9 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--ground-steering-20deg") {
       o.ground_steering_20deg=true;continue;
+    }
+    if (a == "--ground-arc-r15-050m") {
+      o.ground_arc_r15=true;continue;
     }
     if (a == "--ground-arc-r2-050m") {
       o.ground_arc_r2=true;continue;
@@ -300,10 +303,10 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
-  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)<=1,
+  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)+int(o.ground_arc_r15)<=1,
          "Choose one ground route");
-  if(o.ground_arc_r2) {
-    ensure(o.ground_steering_20deg,"R2 arc requires explicit --ground-steering-20deg");
+  if(o.ground_arc_r2||o.ground_arc_r15) {
+    ensure(o.ground_steering_20deg,"R2/R1.5 arc requires explicit --ground-steering-20deg");
     o.ground_arc_050m=true;
   }
   if(o.ground_straight_1m||o.ground_arc_050m)o.ground_short_route=true;
@@ -405,6 +408,7 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
+                   "Stage21B: --ground-arc-r15-050m with --ground-steering-20deg; exact left 0.50m arc radius 1.5m.\n"
                    "Stage21A: --ground-arc-r2-050m with --ground-steering-20deg; exact left 0.50m arc radius 2m.\n"
                    "Stage20B: --ground-arc-050m; exact left circular arc 0.50m, radius 4m, <=15s total.\n"
                    "Stage20A: --ground-straight-1m instead of --ground-short-route or step count; exact 1.00m straight route, <=22s total.\n"
