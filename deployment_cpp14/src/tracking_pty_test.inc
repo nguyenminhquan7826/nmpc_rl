@@ -280,6 +280,25 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   bool route_goal_reached=false;
   double full_progress=path.start(),full_cte=0,full_peak_cte=0;
   bool overflow=false;
+  // Bounded, preallocated timing trace for the long-route experiment.
+  // No diagnostic file I/O in the active loop; dump after STOP.
+  struct RxTiming {
+    double host_s, elapsed_ms, slot_due_s;
+    const char *event;
+    std::size_t slot, bytes;
+    std::uint32_t command, packet, enc_ms, imu_ms;
+    bool waiting;
+  };
+  std::vector<RxTiming> rx_timing(full_route?2048:0);
+  std::size_t rx_timing_count=0;
+  auto trace_rx=[&](const char *event,double elapsed_ms=0.,std::size_t bytes=0,
+                    std::uint32_t packet=0,std::uint32_t enc_ms=0,std::uint32_t imu_ms=0) {
+    if(!full_route)return;
+    rx_timing[rx_timing_count%rx_timing.size()]={now(),elapsed_ms,
+       slots.active()?slots.due():0.,event,slots.index(),bytes,expected,
+       packet,enc_ms,imu_ms,slots.waiting()};
+    ++rx_timing_count;
+  };
   auto emit=[&](const std::string &action,double speed,int servo) {
     ensure(!neutral_only_test || (speed==0 && servo==75),
            "Neutral preflight refuses non-neutral command");
@@ -309,6 +328,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   };
   auto fail=[&](const std::string &why) {
     if (faulting() || wire==WirePhase::Done) return;
+    trace_rx("fault");
     reason=why; flow.fault(why);
     stop_ack=false;port.stop_confirmed=false;
     wire=WirePhase::FaultAck;fault_stop_attempts=1;
@@ -425,6 +445,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       return;
     }
+    trace_rx("tel_parsed",0.,line.size(),t.sequence,t.enc_ms,t.imu_ms);
     if (wire==WirePhase::FaultSettling) {
       // Independent raw post-STOP evidence: do not clear a faulted odometer
       // or call the controller, and never convert a FAULT to success.
@@ -584,7 +605,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       velocity_log<<t.sequence<<','<<t.enc_ms<<','<<t.speed<<',';
       if(std::isfinite(model_vx)) velocity_log<<model_vx;
       velocity_log<<','<<e.valid<<','<<e.reset<<'\n';
-      velocity_log.flush();ensure(bool(velocity_log),"Velocity log failed");
+      if(!full_route)velocity_log.flush();
+      ensure(bool(velocity_log),"Velocity log failed");
       if(ground_speed_active&&std::isfinite(e.v80)) {
         bench_peak_v80=std::max(bench_peak_v80,std::abs(e.v80));
         if(e.v80>=bench_measured_max||e.v80<0) {
@@ -815,7 +837,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.sequence=UINT32_MAX;
   emit("STOP",0,75);
   try {
+    double previous_loop=now();
     while (wire!=WirePhase::Done) {
+      const double loop_now=now();
+      if(loop_now-previous_loop>.010)trace_rx("loop_gap",(loop_now-previous_loop)*1000);
+      previous_loop=loop_now;
       if (wire==WirePhase::FaultAck && now()-sent>.1) {
         if (fault_stop_attempts>=2) break;
         ++fault_stop_attempts;emit("STOP",0,75);
@@ -839,14 +865,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                  now()-last_sample>.12) fail("pty_telemetry_timeout");
       }
       pollfd fd{port.fd,POLLIN,0};
+      const double poll_begin=now();
       int ready=::poll(&fd,1,2);
+      const double poll_ms=(now()-poll_begin)*1000;
+      if(ready>0||poll_ms>10.)trace_rx("poll",poll_ms);
       if (ready<0 && errno==EINTR) continue;
       ensure(ready>=0 && !(fd.revents&(POLLERR|POLLHUP|POLLNVAL)),"PTY disconnected");
       if (fd.revents&POLLIN) {
-        char data[1024];auto n=::read(port.fd,data,sizeof(data));
+        char data[1024];const double read_begin=now();
+        auto n=::read(port.fd,data,sizeof(data));
+        trace_rx("read",(now()-read_begin)*1000,n>0?static_cast<std::size_t>(n):0);
         if (n<0 && (errno==EAGAIN||errno==EINTR)) continue;
         ensure(n>0,"PTY read failed");
-        raw.write(data,n);raw.flush();
+        const double log_begin=now();
+        raw.write(data,n);
+        if(!full_route)raw.flush();
+        trace_rx("raw_write",(now()-log_begin)*1000,static_cast<std::size_t>(n));
+        ensure(bool(raw),"Raw UART log failed");
         for (ssize_t i=0;i<n && wire!=WirePhase::Done;++i) {
           const char c=data[i];
           if (c=='\n') {
@@ -856,7 +891,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             if (!faulting() && operator_stop) fail("operator_abort");
             else if (interrupted && !faulting())
               fail("pty_test_timeout_or_interrupt");
-            if (valid) consume(frame);
+            if (valid) {
+              const double frame_begin=now();
+              trace_rx("frame_begin",0.,frame.size());
+              consume(frame);
+              trace_rx("frame_end",(now()-frame_begin)*1000,frame.size());
+            }
             else if(use_v80) {
               estimator.clear();
               if(!faulting() && wire!=WirePhase::Done) fail("bench_velocity_frame_overflow");
@@ -929,6 +969,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         emit("STOP",0,75);continue;
       }
       if (flow.phase()==TrackingPhase::Tracking && slots.expired(now())) {
+        trace_rx("slot_deadline");
         ++missed_slots;fail("tracking_slot_deadline");continue;
       }
       if (flow.phase()==TrackingPhase::Start && now()+1e-9>=next_send &&
@@ -999,6 +1040,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     try {emit("STOP",0,75);} catch (...) {}
   }
   session.cancel();
+  raw.flush();
+  if(use_v80)velocity_log.flush();
+  bool rx_timing_written=false;
+  if(full_route) {
+    std::ofstream timing_log(o.output+"/rx_timing.csv");
+    timing_log<<std::setprecision(17)
+      <<"host_s,event,elapsed_ms,bytes,slot,slot_due_s,waiting,command_seq,packet_seq,enc_ms,imu_ms\n";
+    const auto start=rx_timing_count>rx_timing.size()?rx_timing_count-rx_timing.size():0;
+    for(auto i=start;i<rx_timing_count;++i) {
+      const auto &r=rx_timing[i%rx_timing.size()];
+      timing_log<<r.host_s<<','<<r.event<<','<<r.elapsed_ms<<','<<r.bytes<<','
+        <<r.slot<<','<<r.slot_due_s<<','<<r.waiting<<','<<r.command<<','
+        <<r.packet<<','<<r.enc_ms<<','<<r.imu_ms<<'\n';
+    }
+    timing_log.flush();
+    rx_timing_written=bool(timing_log);
+  }
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
   summary<<"test_only=1\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
@@ -1017,6 +1075,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
          <<"\nground_open_racing="<<full_route
+         <<"\nrx_timing_written="<<rx_timing_written
+         <<"\nrx_timing_events="<<rx_timing_count
          <<"\nfull_route_progress_m="<<full_progress
          <<"\nfull_route_peak_corridor_cte_m="<<full_peak_cte
          <<"\nground_straight_1m="<<o.ground_straight_1m
