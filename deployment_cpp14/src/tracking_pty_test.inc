@@ -15,7 +15,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
-  const bool slow=o.ground_slow_r15;
+  const bool slow=o.ground_slow_r15||o.ground_slow_r1;
   const bool r15_yaw015=o.ground_r15_yaw015;
   const double reference_speed=slow?.065:.10;
   const double active_limit=o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
@@ -967,7 +967,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_r1="<<o.ground_arc_r1
          <<"\nground_arc_corridor="<<arc_corridor
          <<"\nground_curve_startup="<<curve_startup
-         <<"\nground_slow_r15="<<slow
+         <<"\nground_slow_r15="<<o.ground_slow_r15
+         <<"\nground_slow_r1="<<o.ground_slow_r1
          <<"\nground_reference_speed_mps="<<reference_speed
          <<"\nground_command_cap_mps="<<(slow?.0699:.0999)
          <<"\nstartup_servo_target="<<startup_target
