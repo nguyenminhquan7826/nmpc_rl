@@ -19,6 +19,7 @@ class TrackingLifecycle {
   double entered_ = 0, last_host_ = 0, sent_ = 0, acked_ = 0;
   double floor_, ceiling_, target_, increment_, ts_;
   bool allow_stop_recoil_;
+  int startup_servo_target_;
   bool pending_ = false, ack_ = false, have_clock_ = false;
   bool have_sample_ = false;
   std::uint32_t expected_ = 0, ack_ms_ = 0, enc_seq_ = 0, imu_seq_ = 0;
@@ -75,9 +76,13 @@ public:
   // Candidate startup policy for dry-run, not motor-calibrated settings.
   explicit TrackingLifecycle(double floor = .05, double ceiling = .15,
                              double target = .08, double increment = .01,
-                             double ts = .08, bool allow_stop_recoil = false)
+                             double ts = .08, bool allow_stop_recoil = false,
+                             int startup_servo_target = 75)
       : floor_(floor), ceiling_(ceiling), target_(target),
-        increment_(increment), ts_(ts),allow_stop_recoil_(allow_stop_recoil) {
+        increment_(increment), ts_(ts),allow_stop_recoil_(allow_stop_recoil),
+        startup_servo_target_(startup_servo_target) {
+    if(startup_servo_target_!=75&&startup_servo_target_!=65&&startup_servo_target_!=85)
+      throw std::invalid_argument("Invalid bounded startup steering target");
     if (!(std::isfinite(floor) && std::isfinite(ceiling) &&
           std::isfinite(target) && std::isfinite(increment) &&
           std::isfinite(ts) && floor > 0 && target >= floor + .01 &&
@@ -89,6 +94,7 @@ public:
   const std::string &reason() const { return reason_; }
   bool pending() const { return pending_; }
   double request() const { return request_; }
+  int startup_servo() const { return last_.servo; }
   bool needs_stop() const {
     return phase_ == TrackingPhase::Stop || phase_ == TrackingPhase::Fault;
   }
@@ -135,7 +141,8 @@ public:
     }
     if (request_ > 0 && now - sent_ + 1e-9 < ts_) return false;
     request_ = std::min(target_, request_ + increment_);
-    last_ = {request_, vx_before, 75};
+    const int next_servo=last_.servo+std::max(-2,std::min(2,startup_servo_target_-last_.servo));
+    last_ = {request_, vx_before, next_servo};
     expected_ = seq;
     pending_ = true;
     ack_ = false;
@@ -170,12 +177,12 @@ public:
     if (!pending_ || !ack_ || !newer(p.enc_ms, ack_ms_) ||
         !newer(p.read_start_ms, ack_ms_)) return false;
     if (phase_ == TrackingPhase::Start) {
-      if (p.servo_deg != 75) {
-        fault("startup_servo_not_neutral");
+      if (p.servo_deg != last_.servo) {
+        fault(startup_servo_target_==75?"startup_servo_not_neutral":"startup_servo_mismatch");
         return false;
       }
       pending_ = ack_ = false;
-      const bool stable = request_ >= target_ - 1e-9 &&
+      const bool stable = last_.servo==startup_servo_target_ && request_ >= target_ - 1e-9 &&
                           p.speed >= target_ - .01 && p.speed <= target_ + .02 &&
                           std::abs(p.gyro_dps * pi / 180) <= .1;
       stable_ = stable ? stable_ + 1 : 0;
