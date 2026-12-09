@@ -162,6 +162,8 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True)
  def test_ground_arc_r1_servo25(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True)
+ def test_ground_arc_r1_servo25_slow(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.,curve_startup=True,yaw015=True,servo25=True,slow=True)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -205,7 +207,7 @@ class TrackingPTY(unittest.TestCase):
    if wide:transport.append('--ground-steering-20deg')
    if servo25:transport.append('--ground-servo25')
    if curve_startup:transport.append('--ground-curve-startup')
-   if slow:transport.append('--ground-slow-r15')
+   if slow:transport.append('--ground-slow-r1' if arc_radius==1. else '--ground-slow-r15')
    if yaw015:transport.append('--ground-arc-yaw015' if arc_radius==1. else '--ground-r15-yaw015')
    if steering and not ground:transport+=['--y0','.03','--yaw0-deg','5']
    if ground:transport.append('--tracking-ground-rehearsal')
@@ -354,7 +356,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['ground_steering_20deg'],str(int(wide and not servo25)))
      self.assertEqual(summary['ground_servo25'],str(int(servo25)))
      self.assertEqual(summary['ground_curve_startup'],str(int(curve_startup)))
-     self.assertEqual(summary['ground_slow_r15'],str(int(slow)))
+     self.assertEqual(summary['ground_slow_r15'],str(int(slow and arc_radius==1.5)))
+     self.assertEqual(summary['ground_slow_r1'],str(int(slow and arc_radius==1.)))
      self.assertEqual(summary['ground_r15_yaw015'],str(int(yaw015 and arc_radius==1.5)))
      self.assertEqual(summary['ground_arc_yaw015'],str(int(yaw015)))
      self.assertEqual(summary['ground_arc_r1'],str(int(arc and arc_radius==1.)))
@@ -502,6 +505,7 @@ class TrackingPTY(unittest.TestCase):
        good+['--ground-servo25'],
        good+['--ground-curve-startup'],
        good+['--ground-slow-r15'],
+        good+['--ground-slow-r1'],
        good+['--ground-r15-yaw015'],
        good+['--drive'],
        good+['--tracking-raised-bench'],
