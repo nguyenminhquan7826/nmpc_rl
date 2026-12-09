@@ -74,6 +74,22 @@ int main(int argc,char **argv) {
     assert(ground_arc_pose_ok(tight,0,0,0,1.5,.6));
     tight.yaw+=.16;assert(!ground_arc_pose_ok(tight,0,0,0,1.5,.6));
   }
+  // Both directions: original threshold, experimental threshold, hard ceiling.
+  for(int direction:{-1,1}) {
+    GroundYawPersistence normal,expanded;
+    for(unsigned i=1;i<=3;++i) {
+      auto t=tel(i,1000+40*i,0);t.gyro_dps=direction*.13*180/pi;
+      assert(normal.update(t)==(i==3));
+      assert(!expanded.update(t,true));
+    }
+    for(unsigned i=4;i<=6;++i) {
+      auto t=tel(i,1000+40*i,0);t.gyro_dps=direction*.16*180/pi;
+      assert(expanded.update(t,true)==(i==6));
+    }
+    auto hard=tel(7,1280,0);hard.enc_interval_ms=10;
+    hard.gyro_dps=direction*.201*180/pi;
+    assert(!bench_sample_ok(hard,false,true,true,false,true));
+  }
   auto a=tel(1,1000,0);a.enc_interval_ms=10;
   assert(bench_sample_ok(a));
   auto b=a;b.enc_ms=1040;b.total_ticks=40;b.delta_ticks=10;
