@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -172,7 +172,7 @@ Options options(int argc, char **argv) {
     if (a == "--ground-steering-20deg") {
       o.ground_steering_20deg=true;continue;
     }
-    if (a == "--ground-r15-yaw015") {
+    if (a == "--ground-r15-yaw015" || a == "--ground-arc-yaw015") {
       o.ground_r15_yaw015=true;continue;
     }
     if (a == "--ground-slow-r15") {
@@ -180,6 +180,9 @@ Options options(int argc, char **argv) {
     }
     if (a == "--ground-curve-startup") {
       o.ground_curve_startup=true;continue;
+    }
+    if (a == "--ground-arc-r1-050m") {
+      o.ground_arc_r1=true;continue;
     }
     if (a == "--ground-arc-r15-050m") {
       o.ground_arc_r15=true;continue;
@@ -312,17 +315,19 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
-  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)+int(o.ground_arc_r15)<=1,
+  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)+int(o.ground_arc_r15)+int(o.ground_arc_r1)<=1,
          "Choose one ground route");
-  ensure(!o.ground_curve_startup || (o.ground_arc_r15 && o.ground_steering_20deg &&
+  ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
-         "Curve startup requires explicit bounded R1.5 ground arc");
+         "Curve startup requires explicit bounded R1.5 or R1 ground arc");
   ensure(!o.ground_slow_r15 || (o.ground_curve_startup && o.ground_arc_r15),
          "Slow R1.5 requires bounded R1.5 curve startup");
-  ensure(!o.ground_r15_yaw015 || (o.ground_curve_startup && o.ground_arc_r15 && !o.ground_slow_r15),
-         "R1.5 yaw profile requires explicit R1.5 curve startup at 0.1 m/s");
-  if(o.ground_arc_r2||o.ground_arc_r15) {
-    ensure(o.ground_steering_20deg,"R2/R1.5 arc requires explicit --ground-steering-20deg");
+  ensure(!o.ground_r15_yaw015 || (o.ground_curve_startup && (o.ground_arc_r15||o.ground_arc_r1) && !o.ground_slow_r15),
+         "Arc yaw profile requires explicit R1.5 or R1 curve startup at 0.1 m/s");
+  ensure(!o.ground_arc_r1 || (o.ground_curve_startup && o.ground_r15_yaw015),
+         "R1 requires explicit curve startup and arc yaw profile");
+  if(o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1) {
+    ensure(o.ground_steering_20deg,"R2/R1.5/R1 arc requires explicit --ground-steering-20deg");
     o.ground_arc_050m=true;
   }
   if(o.ground_straight_1m||o.ground_arc_050m)o.ground_short_route=true;
@@ -424,6 +429,7 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
+                   "Stage22A: --ground-arc-r1-050m with --ground-curve-startup --ground-steering-20deg --ground-arc-yaw015; same speed and guards as Stage21E.\n"
                    "Stage21E: add --ground-r15-yaw015 to Stage21C; TRACKING sustained yaw 0.15 rad/s, hard 0.20 unchanged.\n"
                    "Stage21D: add --ground-slow-r15 to Stage21C; reference 0.065 m/s, command cap 0.0699 m/s.\n"
                    "Stage21C: add --ground-curve-startup to R1.5 ground arc; ramp startup steering toward reference.\n"
