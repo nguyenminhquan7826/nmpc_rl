@@ -70,6 +70,9 @@ int main(int argc,char **argv) {
     assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
     outside=arc_pose;outside.x=NAN;
     assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+    Pose tight{};tight.x=1.5*std::sin(.5/1.5);tight.y=1.5*(1-std::cos(.5/1.5));tight.yaw=.5/1.5;tight.travel=.5;
+    assert(ground_arc_pose_ok(tight,0,0,0,1.5,.6));
+    tight.yaw+=.16;assert(!ground_arc_pose_ok(tight,0,0,0,1.5,.6));
   }
   auto a=tel(1,1000,0);a.enc_interval_ms=10;
   assert(bench_sample_ok(a));
