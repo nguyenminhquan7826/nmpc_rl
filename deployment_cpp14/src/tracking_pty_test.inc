@@ -27,6 +27,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool wide=o.ground_steering_20deg;
   const bool servo25=o.ground_servo25;
   const bool servo30=o.ground_servo30_yaw2x;
+  const double tracking_floor=o.ground_vmin025?.025:.05;
   const bool curve_startup=o.ground_curve_startup;
   const int startup_offset=o.ground_arc_r1?15:10;
   const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
@@ -99,7 +100,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       scalar(config,"ack_timeout_ms")==100&&scalar(config,"state_timeout_ms")==120,
       "Raised bench requires verified N=10 and timing profile");
   ensure(scalar(config,"max_speed")==.15 &&
-         config.at("state_lower").at(0)==.05 &&
+         config.at("state_lower").at(0)==tracking_floor &&
          config.at("state_upper").at(0)==.15 &&
          std::abs(session.period()-.08)<1e-9,
          "PTY fixture requires tracking speed domain and Ts=80ms");
@@ -175,7 +176,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,.05,.15,operator_gate,use_v80,startup_target,slow?.065:.08);
+  TrackingFlow flow(session,tracking_floor,.15,operator_gate,use_v80,startup_target,slow?.065:.08);
   velocity_shadow::VelocityShadow estimator;
   std::ofstream velocity_log;
   if(use_v80) {
@@ -449,7 +450,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       return;
     }
     // Raw speed floor is checked even for duplicate or rejected odometry.
-    if (!neutral && flow.phase()==TrackingPhase::Tracking && t.speed<.05) {
+    if (!neutral && flow.phase()==TrackingPhase::Tracking && t.speed<tracking_floor) {
+      events<<now()<<",tracking_speed_floor_detail,"<<t.sequence<<",raw="<<t.speed
+            <<",limit="<<tracking_floor<<",delta_ticks="<<t.delta_ticks<<",servo="<<t.servo_deg<<",pwm="<<t.pwm<<'\n';
+      events.flush();
       fail("tracking_speed_outside_domain");return;
     }
     // During post-ARM acquisition, reject stale pre-ACK samples from
@@ -718,7 +722,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (phase_before==TrackingPhase::Tracking && slots.active()) {
         // Safety checks still apply to intermediate samples. A sample at
         // a missed slot cannot update the critic or restart the epoch.
-        if (feedback_sample.speed<.05) {fail("tracking_speed_outside_domain");return;}
+        if (feedback_sample.speed<tracking_floor) {fail("tracking_speed_outside_domain");return;}
         const auto selected=slots.classify(t,arrival);
         if (selected==TrackingSlots::Sample::Invalid) {
           ++missed_slots;fail("tracking_slot_sample_invalid");return;
@@ -960,6 +964,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_steering_20deg="<<(wide&&!servo25)
          <<"\nground_servo25="<<(servo25&&!servo30)
          <<"\nground_servo30_yaw2x="<<servo30
+         <<"\nground_vmin025="<<o.ground_vmin025
+         <<"\ntracking_speed_floor_mps="<<tracking_floor
          <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25,servo30):75)
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
