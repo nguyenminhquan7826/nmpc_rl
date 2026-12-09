@@ -21,6 +21,10 @@ def decode(line):
         return None
 
 
+class AckTimeout(RuntimeError):
+    pass
+
+
 class Check:
     def __init__(self, port):
         self.port = port
@@ -31,6 +35,9 @@ class Check:
         self.target = 75
         self.ticks = None
         self.last_fresh = None
+        self.invalid_frames = 0
+        self.last_ack = None
+        self.stop_ack_ms = None
 
     def read(self, until, active=False):
         while time.monotonic() < until:
@@ -43,9 +50,12 @@ class Check:
             raw = bytes(self.buf[:i+1]); del self.buf[:i+1]
             p = decode(raw)
             if p is None:
+                self.invalid_frames += 1
                 if active:
                     raise RuntimeError('Invalid RX frame while armed')
                 continue
+            if p[:2] == ['ACK', '1'] and len(p) == 7:
+                self.last_ack = ','.join(p)
             if p[:2] == ['TEL', '2'] and len(p) == 28:
                 seq, ticks, dt = int(p[2]), int(p[6]), int(p[7])
                 speed, servo, pwm = float(p[8]), int(p[9]), int(p[10])
@@ -58,6 +68,10 @@ class Check:
                 fresh = seq != self.last_tel
                 self.last_tel = seq
                 if fresh:
+                    if not active and self.stop_ack_ms is not None:
+                        # Ignore telemetry acquired before the matched STOP ACK.
+                        if not all(0 < (int(p[j])-self.stop_ack_ms) % 2**32 < 2**31 for j in (5,23)):
+                            continue
                     self.last_fresh = time.monotonic()
                     if healthy and stationary and servo == self.target and (self.ticks is None or ticks == self.ticks):
                         self.target_samples += 1
@@ -76,8 +90,25 @@ class Check:
                     raise RuntimeError('Rejected command: '+','.join(p))
                 if kind == 'STOP':
                     self.seq = (int(p[6])+1) % 2**32
+                    self.stop_ack_ms = int(p[5])
+                    self.last_tel = None
+                elif int(p[6]) != seq:
+                    raise RuntimeError('ACK last_accepted_seq mismatch')
                 return
-        raise RuntimeError('ACK timeout: '+kind)
+        raise AckTimeout('ACK timeout: '+kind)
+
+    def stop(self):
+        # Retry STOP only. Never retry an unacknowledged ARM or RUN.
+        for attempt in range(1,4):
+            try:
+                self.command('STOP', 75)
+                print(f'STOP ACK confirmed (attempt {attempt}/3)', flush=True)
+                return
+            except AckTimeout:
+                print(f'STOP ACK timeout ({attempt}/3), invalid_rx={self.invalid_frames}, last_ack={self.last_ack}, last_tel={self.last_tel}', flush=True)
+                if attempt == 3:
+                    raise
+
 
     def settle(self):
         self.target = 75
@@ -89,27 +120,25 @@ class Check:
         raise RuntimeError('No three stationary neutral healthy TEL2 samples')
 
     def hold(self, target, seconds):
-        self.command('STOP', 75)
+        self.stop()
         self.settle()
-        try:
-            self.command('ARM', 75, True)
-            self.target = target
-            self.target_samples = 0
-            self.last_fresh = time.monotonic()
-            start = time.monotonic()
-            while time.monotonic()-start < seconds:
-                cycle = time.monotonic()
-                self.command('RUN', target, True)
-                for _ in self.read(cycle+0.08, True):
-                    pass
-                if time.monotonic()-self.last_fresh > 0.15:
-                    raise RuntimeError('Telemetry timeout')
-                if time.monotonic()-start > 0.5 and self.target_samples < 3:
-                    raise RuntimeError('Requested servo not confirmed in telemetry')
-            print(f'PASS: servo={target}, motor target=0, TEL servo confirmed; physical angle still needs measurement.', flush=True)
-        finally:
-            self.command('STOP', 75)
-        self.settle()
+        print('Stationary neutral TEL2 confirmed; requesting ARM', flush=True)
+        self.command('ARM', 75, True)
+        self.target = target
+        self.target_samples = 0
+        self.last_fresh = time.monotonic()
+        start = time.monotonic()
+        print(f'Measuring servo {target} for {seconds:g} s; motor target stays zero.', flush=True)
+        while time.monotonic()-start < seconds:
+            cycle = time.monotonic()
+            self.command('RUN', target, True)
+            for _ in self.read(cycle+0.08, True):
+                pass
+            if time.monotonic()-self.last_fresh > 0.15:
+                raise RuntimeError('Telemetry timeout')
+            if time.monotonic()-start > 0.5 and self.target_samples < 3:
+                raise RuntimeError('Requested servo not confirmed in telemetry')
+
 
 
 def main():
@@ -123,15 +152,18 @@ def main():
     if input('Type MOTOR DISCONNECTED to continue: ').strip() != 'MOTOR DISCONNECTED':
         raise SystemExit('Aborted')
     with serial.Serial(a.device, 115200, timeout=0.01, write_timeout=0.1, exclusive=True) as port:
+        port.reset_input_buffer()
         c = Check(port)
         try:
             c.hold(a.servo, a.hold)
         finally:
             try:
-                c.command('STOP', 75)
+                c.stop()
+                c.settle()
             except Exception as exc:
                 print('STOP not confirmed; keep motor disconnected:', exc)
                 raise
+        print(f'PASS: servo={a.servo}, motor target=0, STOP ACK and stationary neutral confirmed; measure physical angle separately.', flush=True)
 
 
 if __name__ == '__main__':
