@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -169,6 +169,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--ground-vmin025") {
+      o.ground_vmin025=true;continue;
+    }
     if (a == "--ground-servo30-yaw2x") {
       o.ground_servo30_yaw2x=true;continue;
     }
@@ -329,6 +332,8 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
+  ensure(!o.ground_vmin025 || (o.ground_servo30_yaw2x && o.ground_slow_r1),
+         "Reduced tracking floor requires explicit slow R1 full-servo profile");
   ensure(!o.ground_servo30_yaw2x || (o.ground_slow_r1 && o.ground_servo25 && o.ground_arc_r1 &&
          o.ground_r15_yaw015 && o.ground_curve_startup && o.ground_steering_20deg),
          "Full servo/yaw experiment requires explicit slow R1 servo25 profile");
@@ -447,6 +452,7 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
+                   "Stage22E: add --ground-vmin025 to Stage22D; tracking state/feedback/command floor 0.025 m/s, unchanged startup and upper limits.\n"
                    "Stage22D: add --ground-servo30-yaw2x to Stage22C; servo 45-105, TRACKING yaw 0.30/0.40, speed cap 0.0699.\n"
                    "Stage22C: add --ground-slow-r1 to Stage22B with 0.065m/s reference and 0.0699m/s command cap; unchanged yaw guards.\n"
                    "Stage22B: add --ground-servo25 to Stage22A; servo 50-100, same speed and yaw guards.\n"
@@ -473,6 +479,11 @@ int main(int argc, char **argv) {
     ensure(modes.count(o.mode), "Invalid mode");
     auto model = read_numbers(o.model, "AC_MODEL_V1"), // đọc dữ liệu số của  các thông số ator và critic
          config = read_numbers(o.settings, "NMPC_HARDWARE_V1"); // lấy các thông số cuẩ bộ điều khienr mpc
+    if(o.ground_vmin025) {
+      ensure(config.at("state_lower").size()==6 && config.at("state_lower")[0]==.05,
+             "Reduced floor requires original verified 0.05 m/s settings");
+      config.at("state_lower")[0]=.025;
+    }
     auto path = ReferencePath::load_csv(o.reference); // đọc quỹ đạo tham chiếu
     /*
     khởi tạo các thông số actor-critic
