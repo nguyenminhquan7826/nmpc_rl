@@ -405,6 +405,13 @@ class TrackingPTY(unittest.TestCase):
      return
     if full_route:
      self.assertEqual(summary['ground_open_racing'],'1')
+     self.assertEqual(summary['rx_timing_written'],'1')
+     with (p/'out/rx_timing.csv').open() as f: trace=list(csv.DictReader(f))
+     self.assertTrue(0<len(trace)<=2048)
+     self.assertTrue(any(r['event']=='tel_parsed' and int(r['packet_seq'])>0 for r in trace))
+     self.assertTrue(any(r['event']=='read' and int(r['bytes'])>0 for r in trace))
+     self.assertTrue(all(float(a['host_s'])<=float(b['host_s']) for a,b in zip(trace,trace[1:])))
+     self.assertGreaterEqual(int(summary['rx_timing_events']),len(trace))
      self.assertEqual(summary['route_goal_reached'],'1')
      self.assertEqual(summary['reason'],'completed')
      self.assertGreater(float(summary['full_route_progress_m']),14.39)
