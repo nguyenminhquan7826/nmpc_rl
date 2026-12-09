@@ -713,7 +713,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
+      const auto before_servo_waits=flow.startup_servo_waits();
       flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps,model_vx);
+      if(flow.startup_servo_waits()!=before_servo_waits ||
+          (phase_before==TrackingPhase::Start&&flow.reason()=="startup_servo_mismatch")) {
+        events<<arrival<<','<<(flow.startup_servo_waits()!=before_servo_waits?
+            "startup_servo_wait":"startup_servo_mismatch_detail")<<','<<t.sequence
+            <<",expected="<<flow.startup_servo()<<",reported="<<t.servo_deg<<'\n';
+        events.flush();
+      }
       if (flow.transitions()!=before_transitions) {
         max_slot_late_ms=std::max(max_slot_late_ms,(slots.lateness(arrival)-session.period())*1000);
         max_abs_slot_error_ms=std::max(max_abs_slot_error_ms,
@@ -948,6 +956,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_corridor="<<arc_corridor
          <<"\nground_curve_startup="<<curve_startup
          <<"\nstartup_servo_target="<<startup_target
+         <<"\nstartup_servo_waits="<<flow.startup_servo_waits()
          <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
          <<"\nground_route_length_m="<<(short_route?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
