@@ -382,7 +382,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['odometry_status'],'none')
     else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),5 if rehearsal else 25)
     if rehearsal:
-     self.assertEqual(summary['requested_tracking_steps'],str(180 if straight_1m else 100 if short_route else steps))
+     self.assertEqual(summary['requested_tracking_steps'],str(180 if straight_1m else 140 if slow else 100 if short_route else steps))
      self.assertEqual(summary['bench_rehearsal'],'1')
      self.assertEqual(summary['operator_start'],'1')
      self.assertEqual(summary['bench_stop_count_samples'],'3')
