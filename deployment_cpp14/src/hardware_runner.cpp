@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_steering_20deg=false, ground_curve_startup=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -171,6 +171,9 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--ground-steering-20deg") {
       o.ground_steering_20deg=true;continue;
+    }
+    if (a == "--ground-slow-r15") {
+      o.ground_slow_r15=true;continue;
     }
     if (a == "--ground-curve-startup") {
       o.ground_curve_startup=true;continue;
@@ -311,6 +314,8 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_curve_startup || (o.ground_arc_r15 && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 ground arc");
+  ensure(!o.ground_slow_r15 || (o.ground_curve_startup && o.ground_arc_r15),
+         "Slow R1.5 requires bounded R1.5 curve startup");
   if(o.ground_arc_r2||o.ground_arc_r15) {
     ensure(o.ground_steering_20deg,"R2/R1.5 arc requires explicit --ground-steering-20deg");
     o.ground_arc_050m=true;
@@ -334,7 +339,7 @@ Options options(int argc, char **argv) {
            "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-10 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
          (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
-          o.tracking_pty_steps<=10 && o.duration<=(o.ground_straight_1m?22:10)),
+          o.tracking_pty_steps<=10 && o.duration<=(o.ground_straight_1m?22:o.ground_slow_r15?15:10)),
          "Bench rehearsal requires PTY, fixed mode, explicit pose, <=10 steps and <=10s");
   ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
          "Select only one tracking test transport");
@@ -368,7 +373,7 @@ Options options(int argc, char **argv) {
              o.discard_ms <= 10000 && o.start_timeout > 0 &&
              o.start_timeout <= 600,
          "Invalid duration/discard/start-timeout");
-  if(o.ground_short_route) o.tracking_pty_steps=o.ground_straight_1m?180:100;
+  if(o.ground_short_route) o.tracking_pty_steps=o.ground_straight_1m?180:o.ground_slow_r15?140:100;
   return o;
 }
 std::string default_output(const Options &o) {
@@ -414,6 +419,7 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
+                   "Stage21D: add --ground-slow-r15 to Stage21C; reference 0.065 m/s, command cap 0.0699 m/s.\n"
                    "Stage21C: add --ground-curve-startup to R1.5 ground arc; ramp startup steering toward reference.\n"
                    "Stage21B: --ground-arc-r15-050m with --ground-steering-20deg; exact left 0.50m arc radius 1.5m.\n"
                    "Stage21A: --ground-arc-r2-050m with --ground-steering-20deg; exact left 0.50m arc radius 2m.\n"
@@ -449,7 +455,7 @@ int main(int argc, char **argv) {
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(
         model, config, path, modes.at(o.mode), o.seed,
-        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg);
+        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg, o.ground_slow_r15?.07:.10);
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
