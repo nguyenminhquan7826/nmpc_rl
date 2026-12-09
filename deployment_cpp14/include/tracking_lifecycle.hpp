@@ -20,6 +20,9 @@ class TrackingLifecycle {
   double floor_, ceiling_, target_, increment_, ts_;
   bool allow_stop_recoil_;
   int startup_servo_target_;
+  int startup_previous_servo_=75;
+  bool startup_servo_waited_=false;
+  unsigned startup_servo_waits_=0;
   bool pending_ = false, ack_ = false, have_clock_ = false;
   bool have_sample_ = false;
   std::uint32_t expected_ = 0, ack_ms_ = 0, enc_seq_ = 0, imu_seq_ = 0;
@@ -95,6 +98,7 @@ public:
   bool pending() const { return pending_; }
   double request() const { return request_; }
   int startup_servo() const { return last_.servo; }
+  unsigned startup_servo_waits() const { return startup_servo_waits_; }
   bool needs_stop() const {
     return phase_ == TrackingPhase::Stop || phase_ == TrackingPhase::Fault;
   }
@@ -141,6 +145,8 @@ public:
     }
     if (request_ > 0 && now - sent_ + 1e-9 < ts_) return false;
     request_ = std::min(target_, request_ + increment_);
+    startup_previous_servo_=last_.servo;
+    startup_servo_waited_=false;
     const int next_servo=last_.servo+std::max(-2,std::min(2,startup_servo_target_-last_.servo));
     last_ = {request_, vx_before, next_servo};
     expected_ = seq;
@@ -178,6 +184,17 @@ public:
         !newer(p.read_start_ms, ack_ms_)) return false;
     if (phase_ == TrackingPhase::Start) {
       if (p.servo_deg != last_.servo) {
+        // The MCU ACK accepts a setpoint before the actuator task applies it.
+        // Only one fresh, early report of the last confirmed command may wait.
+        // Keep pending ACK, original deadline, and stable count; no new RUN.
+        if(startup_servo_target_!=75 && !startup_servo_waited_ &&
+           startup_previous_servo_!=last_.servo &&
+           p.servo_deg==startup_previous_servo_ &&
+           p.tx_ms-ack_ms_<=40U) {
+          startup_servo_waited_=true;
+          ++startup_servo_waits_;
+          return false;
+        }
         fault(startup_servo_target_==75?"startup_servo_not_neutral":"startup_servo_mismatch");
         return false;
       }
