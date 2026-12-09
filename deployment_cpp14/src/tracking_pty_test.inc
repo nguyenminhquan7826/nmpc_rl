@@ -15,7 +15,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
-  const double active_limit=o.ground_straight_1m?14.0:short_route?8.0:2.5;
+  const bool slow=o.ground_slow_r15;
+  const double reference_speed=slow?.065:.10;
+  const double active_limit=o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
@@ -48,8 +50,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            "Requires a straight reference of the selected route length");
     for (const auto &row:path.rows())
       ensure(std::abs(path.curvature(row.s)-(arc?1.0/arc_radius:0.0))<1e-9 &&
-             std::abs(row.state[0]-.1)<1e-9,
-             "Ground/HIL requires selected reference curvature at 0.1 m/s");
+             std::abs(row.state[0]-reference_speed)<1e-9,
+             "Ground/HIL requires selected reference curvature and speed");
   }
   if(short_route) {
     const auto &start=path.rows().front().state;
@@ -167,7 +169,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,.05,.15,operator_gate,use_v80,startup_target);
+  TrackingFlow flow(session,.05,.15,operator_gate,use_v80,startup_target,slow?.065:.08);
   velocity_shadow::VelocityShadow estimator;
   std::ofstream velocity_log;
   if(use_v80) {
@@ -254,7 +256,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
     if((bench||allow_steering)&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide),
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide)&&
+             (!slow||speed<=.0699+1e-9),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
       ensure(bench_arm_time>=0&&now()-bench_arm_time<active_limit&&now()<o.duration,
@@ -908,7 +911,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&!bench_command_ok(command.speed,command.servo,allow_steering,wide)) {
+        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide)||
+            (slow&&command.speed>.0699+1e-9))) {
           fail("bench_command_limit");continue;
         }
         // Include the preceding feedback/learning and all proposal work.
@@ -955,6 +959,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_r15="<<o.ground_arc_r15
          <<"\nground_arc_corridor="<<arc_corridor
          <<"\nground_curve_startup="<<curve_startup
+         <<"\nground_slow_r15="<<slow
+         <<"\nground_reference_speed_mps="<<reference_speed
+         <<"\nground_command_cap_mps="<<(slow?.0699:.0999)
          <<"\nstartup_servo_target="<<startup_target
          <<"\nstartup_servo_waits="<<flow.startup_servo_waits()
          <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
