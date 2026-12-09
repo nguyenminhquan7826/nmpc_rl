@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -169,6 +169,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--ground-open-racing") {
+      o.ground_open_racing=true;continue;
+    }
     if (a == "--ground-vref010") {
       o.ground_vref010=true;continue;
     }
@@ -333,39 +336,45 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_rehearsal || (o.tracking_bench_rehearsal&&o.tracking_pty_test&&
          !o.tracking_ground_test&&!o.tracking_raised_bench),
          "Ground rehearsal requires virtual UART bench rehearsal");
-  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)+int(o.ground_arc_r15)+int(o.ground_arc_r1)+int(o.ground_arc_r08)<=1,
+  ensure(int(o.ground_short_route)+int(o.ground_straight_1m)+int(o.ground_arc_050m)+int(o.ground_arc_r2)+int(o.ground_arc_r15)+int(o.ground_arc_r1)+int(o.ground_arc_r08)+int(o.ground_open_racing)<=1,
          "Choose one ground route");
   ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
+  ensure(!o.ground_open_racing || ((o.tracking_ground_test||o.ground_rehearsal) &&
+         o.bench_velocity80 && o.bench_steering && o.ground_steering_20deg && o.ground_servo25 &&
+         o.ground_servo30_yaw2x && o.ground_vmin025 && o.ground_vref010 && o.ground_r15_yaw015 &&
+         !o.ground_curve_startup && !o.ground_slow_r1 && !o.ground_slow_r15 &&
+         !o.bench_steps_set && !o.tracking_pty_steps_set && o.duration<=220),
+         "Open Racing requires explicit bounded full-servo profile, neutral startup, <=220s");
   ensure(!o.ground_vref010 || (o.ground_servo30_yaw2x && o.ground_vmin025 &&
-         (o.ground_arc_r1||o.ground_arc_r08) && !o.ground_slow_r1 && !o.ground_slow_r15),
+         (o.ground_arc_r1||o.ground_arc_r08||o.ground_open_racing) && !o.ground_slow_r1 && !o.ground_slow_r15),
          "Standard-speed full servo requires explicit R1 and 0.025 floor, no slow profile");
   ensure(!o.ground_vmin025 || (o.ground_servo30_yaw2x && (o.ground_slow_r1||o.ground_vref010)),
          "Reduced tracking floor requires explicit R1 full-servo profile");
-  ensure(!o.ground_servo30_yaw2x || ((o.ground_slow_r1||o.ground_vref010) && o.ground_servo25 && (o.ground_arc_r1||o.ground_arc_r08) &&
-         o.ground_r15_yaw015 && o.ground_curve_startup && o.ground_steering_20deg),
+  ensure(!o.ground_servo30_yaw2x || ((o.ground_slow_r1||o.ground_vref010) && o.ground_servo25 && (o.ground_arc_r1||o.ground_arc_r08||o.ground_open_racing) &&
+         o.ground_r15_yaw015 && (o.ground_curve_startup||o.ground_open_racing) && o.ground_steering_20deg),
          "Full servo/yaw experiment requires explicit bounded R1 servo25 profile");
   ensure(!o.ground_slow_r1 || (o.ground_arc_r1 && o.ground_curve_startup &&
          o.ground_servo25 && o.ground_r15_yaw015 && !o.ground_slow_r15),
          "Slow R1 requires explicit R1 servo25 curve profile");
   ensure(!o.ground_slow_r15 || (o.ground_curve_startup && o.ground_arc_r15),
          "Slow R1.5 requires bounded R1.5 curve startup");
-  ensure(!o.ground_r15_yaw015 || (o.ground_curve_startup && (o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) && !o.ground_slow_r15),
+  ensure(!o.ground_r15_yaw015 || ((o.ground_curve_startup && (o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) || o.ground_open_racing) && !o.ground_slow_r15),
          "Arc yaw profile requires explicit R1.5 or R1 curve startup");
   ensure(!o.ground_arc_r08 || (o.ground_vref010 && o.ground_vmin025 && o.ground_servo30_yaw2x),
          "R0.8 requires explicit standard-speed full-servo profile");
   ensure(!o.ground_arc_r1 || (o.ground_curve_startup && o.ground_r15_yaw015),
          "R1 requires explicit curve startup and arc yaw profile");
-  ensure(!o.ground_servo25 || ((o.ground_arc_r1||o.ground_arc_r08) && o.ground_steering_20deg &&
-         o.ground_curve_startup && o.ground_r15_yaw015 && !o.ground_slow_r15),
+  ensure(!o.ground_servo25 || ((o.ground_arc_r1||o.ground_arc_r08||o.ground_open_racing) && o.ground_steering_20deg &&
+         (o.ground_curve_startup||o.ground_open_racing) && o.ground_r15_yaw015 && !o.ground_slow_r15),
          "Servo25 requires explicit bounded R1 curve profile");
   if(o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) {
     ensure(o.ground_steering_20deg,"R2/R1.5/R1 arc requires explicit --ground-steering-20deg");
     o.ground_arc_050m=true;
   }
   if(o.ground_straight_1m||o.ground_arc_050m)o.ground_short_route=true;
-  ensure(!o.ground_steering_20deg || (o.ground_arc_050m &&
+  ensure(!o.ground_steering_20deg || ((o.ground_arc_050m||o.ground_open_racing) &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_steering && o.bench_velocity80),
          "20-degree steering requires explicit bounded ground arc test or PTY ground rehearsal");
   ensure(!o.ground_short_route || ((o.tracking_ground_test||o.ground_rehearsal)&&
@@ -377,13 +386,13 @@ Options options(int argc, char **argv) {
   if(o.tracking_raised_bench||o.tracking_ground_test)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
-           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&(o.bench_steps_set||o.ground_short_route)&&o.tracking_pty_steps<=10&&
-           o.duration<=(o.ground_straight_1m?22:o.ground_short_route?15:10)&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
+           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&(o.bench_steps_set||o.ground_short_route||o.ground_open_racing)&&o.tracking_pty_steps<=10&&
+           o.duration<=(o.ground_open_racing?220:o.ground_straight_1m?22:o.ground_short_route?15:10)&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
            !o.model.empty()&&!o.settings.empty()&&!o.reference.empty()&&!o.output.empty(),
            "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-10 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
          (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
-          o.tracking_pty_steps<=10 && o.duration<=(o.ground_straight_1m?22:(o.ground_slow_r15||o.ground_slow_r1)?15:10)),
+          o.tracking_pty_steps<=10 && o.duration<=(o.ground_open_racing?220:o.ground_straight_1m?22:(o.ground_slow_r15||o.ground_slow_r1)?15:10)),
          "Bench rehearsal requires PTY, fixed mode, explicit pose, <=10 steps and <=10s");
   ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
          "Select only one tracking test transport");
@@ -417,6 +426,7 @@ Options options(int argc, char **argv) {
              o.discard_ms <= 10000 && o.start_timeout > 0 &&
              o.start_timeout <= 600,
          "Invalid duration/discard/start-timeout");
+  if(o.ground_open_racing) o.tracking_pty_steps=2600;
   if(o.ground_short_route) o.tracking_pty_steps=o.ground_straight_1m?180:(o.ground_slow_r15||o.ground_slow_r1)?140:100;
   return o;
 }
@@ -463,7 +473,8 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
-                   "Stage23A: replace R1 flag/reference with --ground-arc-r08-050m and R0.8 reference; startup 0.065m/s, tracking 0.1m/s.\n"
+                   "Stage24: --ground-open-racing selects the existing compact C reference at 0.1m/s, full-servo flags, neutral startup, <=220s.\n"
+                    "Stage23A: replace R1 flag/reference with --ground-arc-r08-050m and R0.8 reference; startup 0.065m/s, tracking 0.1m/s.\n"
                     "Stage22F: use --ground-vref010 instead of --ground-slow-r1 with Stage22E flags and R1 0.1m/s reference; command cap 0.0999.\n"
                     "Stage22E: add --ground-vmin025 to Stage22D; tracking state/feedback/command floor 0.025 m/s, unchanged startup and upper limits.\n"
                    "Stage22D: add --ground-servo30-yaw2x to Stage22C; servo 45-105, TRACKING yaw 0.30/0.40, speed cap 0.0699.\n"
