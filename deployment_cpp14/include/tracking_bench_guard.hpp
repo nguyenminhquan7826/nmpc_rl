@@ -26,6 +26,23 @@ inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0,d
   return std::isfinite(along)&&std::isfinite(lateral)&&std::isfinite(yaw)&&
          along>=-.01&&along<=along_max&&std::abs(lateral)<=.05&&std::abs(yaw)<=.15;
 }
+// Bounded left circular corridor; only used for explicit R2 route.
+inline bool ground_arc_pose_ok(const Pose &p,double x0,double y0,double yaw0,
+                               double radius,double progress_max) {
+  if(!std::isfinite(radius)||radius<=0||!std::isfinite(progress_max)||progress_max<=0||
+     !std::isfinite(p.travel)||p.travel<-.01||p.travel>progress_max)return false;
+  const double dx=p.x-x0,dy=p.y-y0;
+  const double along=std::cos(yaw0)*dx+std::sin(yaw0)*dy;
+  const double lateral=-std::sin(yaw0)*dx+std::cos(yaw0)*dy;
+  const double turn=std::atan2(along,radius-lateral);
+  const double progress=radius*turn;
+  const double cte=std::hypot(along,radius-lateral)-radius;
+  const double e=p.yaw-yaw0-turn;
+  const double yaw_error=std::atan2(std::sin(e),std::cos(e));
+  return std::isfinite(progress)&&std::isfinite(cte)&&std::isfinite(yaw_error)&&
+         progress>=-.01&&progress<=progress_max&&std::abs(cte)<=.05&&
+         std::abs(yaw_error)<=.15;
+}
 inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false) {
   return allow_steering ? servo>=(wide?ground_wide_servo_min:bench_servo_min)&&
       servo<=(wide?ground_wide_servo_max:bench_servo_max) : servo==75;
