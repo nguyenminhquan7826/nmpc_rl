@@ -85,6 +85,29 @@ int main() {
   assert(l.phase()==TrackingPhase::Stopped);
   assert(!l.begin_after_arm(tel(30,2000,0),1.1));
 
+  for(int target:{65,85}) {
+    TrackingLifecycle curved(.05,.15,.08,.01,.08,false,target);
+    assert(curved.begin_after_arm(tel(1,1000,0),0));
+    for(unsigned i=0;i<10;++i) {
+      const double now=.08*i;
+      const unsigned ms=1000+80*i,seq=10+i;
+      assert(curved.startup_sent(seq,0,now));
+      const int expect=75+(target<75?-1:1)*std::min(10,2*static_cast<int>(i+1));
+      assert(curved.startup_servo()==expect);
+      assert(curved.acknowledge(ack(seq,ms+2),now+.002));
+      auto t=tel(i+2,ms+40,curved.request());t.servo_deg=expect;
+      assert(curved.feedback(t,now+.04));
+    }
+    assert(curved.phase()==TrackingPhase::Tracking&&curved.handoff().servo==target);
+  }
+  {
+    TrackingLifecycle curved(.05,.15,.08,.01,.08,false,65);
+    assert(curved.begin_after_arm(tel(1,1000,0),0));
+    assert(curved.startup_sent(1,0,0));
+    assert(curved.acknowledge(ack(1,1002),.002));
+    assert(!curved.feedback(tel(2,1040,.01),.04));
+    assert(curved.reason()=="startup_servo_mismatch");
+  }
   TrackingLifecycle missing;
   assert(missing.begin_after_arm(tel(1,1000,0),0));
   assert(missing.startup_sent(1,0,0));
