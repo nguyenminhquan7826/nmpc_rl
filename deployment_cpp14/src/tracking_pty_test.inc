@@ -11,8 +11,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
   const bool arc=o.ground_arc_050m;
-  const double arc_radius=o.ground_arc_r1?1.0:o.ground_arc_r15?1.5:o.ground_arc_r2?2.0:4.0;
-  const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1;
+  const double arc_radius=o.ground_arc_r08?.8:o.ground_arc_r1?1.0:o.ground_arc_r15?1.5:o.ground_arc_r2?2.0:4.0;
+  const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08;
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const bool slow=o.ground_slow_r15||o.ground_slow_r1;
@@ -30,11 +30,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool full_speed010=o.ground_vref010;
   const double tracking_floor=o.ground_vmin025?.025:.05;
   const bool curve_startup=o.ground_curve_startup;
-  const int startup_offset=o.ground_arc_r1?15:10;
+  const int startup_offset=o.ground_arc_r08?20:o.ground_arc_r1?15:10;
+  const double startup_speed=(slow||o.ground_arc_r08)?.065:.08;
   const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
   if(curve_startup) {
     const int sign=integer(config,"servo_sign",-1,1);
-    ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<(o.ground_arc_r1?.006:.001),
+    ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<((o.ground_arc_r1||o.ground_arc_r08)?.006:.001),
            "Startup steering does not match selected curvature");
     int prev=75;
     for(int i=2;i<startup_offset+2;i+=2) {
@@ -178,7 +179,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,tracking_floor,.15,operator_gate,use_v80,startup_target,slow?.065:.08);
+  TrackingFlow flow(session,tracking_floor,.15,operator_gate,use_v80,startup_target,startup_speed);
   velocity_shadow::VelocityShadow estimator;
   std::ofstream velocity_log;
   if(use_v80) {
@@ -978,6 +979,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_arc_r2="<<o.ground_arc_r2
          <<"\nground_arc_r15="<<o.ground_arc_r15
          <<"\nground_arc_r1="<<o.ground_arc_r1
+         <<"\nground_arc_r08="<<o.ground_arc_r08
+         <<"\nstartup_speed_target_mps="<<startup_speed
          <<"\nground_arc_corridor="<<arc_corridor
          <<"\nground_curve_startup="<<curve_startup
          <<"\nground_slow_r15="<<o.ground_slow_r15
