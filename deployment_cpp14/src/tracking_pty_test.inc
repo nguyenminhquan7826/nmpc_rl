@@ -26,6 +26,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool allow_steering=o.bench_steering;
   const bool wide=o.ground_steering_20deg;
   const bool servo25=o.ground_servo25;
+  const bool servo30=o.ground_servo30_yaw2x;
   const bool curve_startup=o.ground_curve_startup;
   const int startup_offset=o.ground_arc_r1?15:10;
   const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
@@ -40,7 +41,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       ensure(delta>=config.at("input_lower").at(1)&&delta<=config.at("input_upper").at(1)&&
              std::abs(delta)<=scalar(config,"max_steering")&&
              change>=config.at("du_lower").at(1)&&change<=config.at("du_upper").at(1)&&
-             bench_servo_ok(servo,true,wide,servo25),"Startup steering outside configured bounds");
+             bench_servo_ok(servo,true,wide,servo25,servo30),"Startup steering outside configured bounds");
       prev=servo;
     }
   }
@@ -142,6 +143,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.bench_allow_steering=allow_steering;
   port.wide_steering=wide;
   port.servo25=servo25;
+  port.servo30=servo30;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -260,7 +262,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
     if((bench||allow_steering)&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide,servo25)&&
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30)&&
              (!slow||speed<=.0699+1e-9),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
@@ -482,12 +484,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         bench_guard_detail="startup_servo_range";fail("bench_speed_count_or_output_guard");return;
       }
       bench_peak_yaw_rate=std::max(bench_peak_yaw_rate,std::abs(t.gyro_dps*pi/180));
-      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide,servo25)) {
+      const bool full_tracking=servo30&&ground_moving&&flow.phase()==TrackingPhase::Tracking&&!post_stop;
+      if(const char *violation=bench_sample_violation(t,post_stop,steering_phase,ground_moving,speed_candidate,wide,servo25,servo30,full_tracking)) {
         bench_guard_detail=violation;
         events<<now()<<",bench_guard_detail,"<<t.sequence<<','<<violation
               <<",raw="<<t.speed<<",count="<<bench_count_speed(t)
               <<",yaw_radps="<<t.gyro_dps*pi/180<<",yaw_limit="
-              <<(ground_moving?ground_moving_yaw_rate_max:bench_yaw_rate_max)
+              <<(ground_moving?(full_tracking?ground_full_tracking_hard_yaw_rate_max:ground_moving_yaw_rate_max):bench_yaw_rate_max)
               <<",raw_limit="<<(speed_candidate&&t.enc_interval_ms==10?
                                     ground_raw_transient_max:bench_measured_max)
               <<",servo="<<t.servo_deg<<",pwm="<<t.pwm<<",dt="<<t.enc_interval_ms
@@ -513,11 +516,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     if(ground&&wire==WirePhase::Active&&
        (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking)&&
-       ground_yaw.update(t,r15_yaw015&&flow.phase()==TrackingPhase::Tracking)) {
+       ground_yaw.update(t,r15_yaw015&&flow.phase()==TrackingPhase::Tracking,servo30&&flow.phase()==TrackingPhase::Tracking)) {
       bench_guard_detail="yaw_rate_sustained";
       events<<now()<<",bench_guard_detail,"<<t.sequence<<",yaw_rate_sustained,yaw_radps="
             <<t.gyro_dps*pi/180<<",limit_radps="
-            <<(r15_yaw015&&flow.phase()==TrackingPhase::Tracking?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
+            <<(servo30&&flow.phase()==TrackingPhase::Tracking?ground_full_tracking_yaw_rate_max:r15_yaw015&&flow.phase()==TrackingPhase::Tracking?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
             <<",consecutive="<<ground_yaw.streak<<'\n';
       events.flush();
       fail("bench_speed_count_or_output_guard");return;
@@ -917,7 +920,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25)||
+        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25,servo30)||
             (slow&&command.speed>.0699+1e-9))) {
           fail("bench_command_limit");continue;
         }
@@ -955,10 +958,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_velocity_window_ms="<<(use_v80?80:10)
          <<"\nbench_steering_enabled="<<allow_steering
          <<"\nground_steering_20deg="<<(wide&&!servo25)
-         <<"\nground_servo25="<<servo25
-         <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25):75)
-         <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25):75)
-         <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25)))*180/pi:0.)
+         <<"\nground_servo25="<<(servo25&&!servo30)
+         <<"\nground_servo30_yaw2x="<<servo30
+         <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25,servo30):75)
+         <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
+         <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
          <<"\nground_straight_1m="<<o.ground_straight_1m
          <<"\nground_arc_050m="<<arc
@@ -986,10 +990,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_guard_detail="<<bench_guard_detail
          <<"\nbench_peak_abs_yaw_rate_radps="<<bench_peak_yaw_rate
          <<"\nground_moving_yaw_limit_radps="<<(ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
+         <<"\nground_tracking_hard_yaw_limit_radps="<<(servo30?ground_full_tracking_hard_yaw_rate_max:ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
          <<"\nground_r15_yaw015="<<(r15_yaw015&&o.ground_arc_r15)
          <<"\nground_arc_yaw015="<<r15_yaw015
          <<"\nground_startup_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
-         <<"\nground_sustained_yaw_limit_radps="<<(r15_yaw015?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
+         <<"\nground_sustained_yaw_limit_radps="<<(servo30?ground_full_tracking_yaw_rate_max:r15_yaw015?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
          <<"\nground_raw_transient_limit_mps="<<ground_raw_transient_max
          <<"\nground_speed_transients="<<ground_speed_transients
          <<"\nbench_peak_v80_mps="<<bench_peak_v80
