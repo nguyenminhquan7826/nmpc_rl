@@ -105,8 +105,44 @@ int main() {
     assert(curved.begin_after_arm(tel(1,1000,0),0));
     assert(curved.startup_sent(1,0,0));
     assert(curved.acknowledge(ack(1,1002),.002));
-    assert(!curved.feedback(tel(2,1040,.01),.04));
+    auto wrong=tel(2,1040,.01);wrong.servo_deg=74;
+    assert(!curved.feedback(wrong,.04));
     assert(curved.reason()=="startup_servo_mismatch");
+  }
+  {
+    TrackingLifecycle curved(.05,.15,.08,.01,.08,false,65);
+    assert(curved.begin_after_arm(tel(1,1000,0),0));
+    assert(curved.startup_sent(1,0,0));
+    assert(curved.acknowledge(ack(1,1002),.002));
+    assert(!curved.feedback(tel(2,1040,.01),.04));
+    assert(curved.phase()==TrackingPhase::Start&&curved.pending()&&curved.startup_servo_waits()==1);
+    assert(!curved.startup_sent(2,.01,.08));
+    auto confirmed=tel(3,1080,.01);confirmed.servo_deg=73;
+    assert(curved.feedback(confirmed,.081)&&!curved.pending());
+    assert(curved.startup_sent(2,.01,.082)&&curved.startup_servo()==71);
+    assert(curved.acknowledge(ack(2,1084),.084));
+    auto previous=tel(4,1120,.02);previous.servo_deg=73;
+    assert(!curved.feedback(previous,.12)&&curved.pending());
+    previous=tel(5,1160,.02);previous.servo_deg=73;
+    assert(!curved.feedback(previous,.16));
+    assert(curved.reason()=="startup_servo_mismatch");
+  }
+  {
+    TrackingLifecycle late(.05,.15,.08,.01,.08,false,65);
+    assert(late.begin_after_arm(tel(1,1000,0),0));
+    assert(late.startup_sent(1,0,0));
+    assert(late.acknowledge(ack(1,1002),.002));
+    assert(!late.feedback(tel(2,1043,.01),.043));
+    assert(late.reason()=="startup_servo_mismatch");
+  }
+  {
+    TrackingLifecycle timed(.05,.15,.08,.01,.08,false,65);
+    assert(timed.begin_after_arm(tel(1,1000,0),0));
+    assert(timed.startup_sent(1,0,0));
+    assert(timed.acknowledge(ack(1,1002),.002));
+    assert(!timed.feedback(tel(2,1040,.01),.04));
+    timed.tick(.123);
+    assert(timed.reason()=="lifecycle_feedback_timeout");
   }
   TrackingLifecycle missing;
   assert(missing.begin_after_arm(tel(1,1000,0),0));
