@@ -10,15 +10,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool hil=o.tracking_neutral_hil;
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
   const bool short_route=o.ground_short_route;
+  const bool full_route=o.ground_open_racing;
   const bool arc=o.ground_arc_050m;
   const double arc_radius=o.ground_arc_r08?.8:o.ground_arc_r1?1.0:o.ground_arc_r15?1.5:o.ground_arc_r2?2.0:4.0;
   const bool arc_corridor=o.ground_arc_r2||o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08;
-  const double route_length=o.ground_straight_1m?1.0:.5;
+  const double route_length=full_route?path.end()-path.start():o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const bool slow=o.ground_slow_r15||o.ground_slow_r1;
   const bool r15_yaw015=o.ground_r15_yaw015;
   const double reference_speed=slow?.065:.10;
-  const double active_limit=o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
+  const double active_limit=full_route?205.:o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
   const bool rehearsal=o.tracking_bench_rehearsal;
   const bool operator_gate=rehearsal||bench;
@@ -52,7 +53,27 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool sync_guard=neutral||operator_gate;
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
-  if (hil || operator_gate) {
+  if(full_route) {
+    ensure(path.rows().size()==1444&&std::abs(route_length-14.4264934282)<1e-7&&
+           std::abs(path.rows().front().state[4]-.7396091873)<1e-7&&
+           std::abs(path.rows().front().state[5]-3.5855424777)<1e-7&&
+           std::abs(path.rows().front().state[2]+.0178784693)<1e-7&&
+           std::abs(path.rows().back().state[4]-4.4237281957)<1e-7&&
+           std::abs(path.rows().back().state[5]-1.6702615471)<1e-7,
+           "Open Racing requires the existing compact C reference");
+    double last_delta=0,last_s=0;
+    for(std::size_t i=0;i<path.rows().size();++i) {
+      const auto &row=path.rows()[i];
+      const double delta=std::atan(.25*row.curvature);
+      ensure(std::abs(row.state[0]-.1)<1e-9&&std::abs(row.curvature)<=1.526,
+             "Open Racing reference speed or curvature outside checked profile");
+      if(i)ensure(std::abs(delta-last_delta)*.008/(row.s-last_s)<=.04,
+                  "Open Racing reference steering slew outside checked profile");
+      else ensure(std::abs(delta)<=.025,"Open Racing startup requires near-straight entry");
+      last_delta=delta;last_s=row.s;
+    }
+  }
+  if ((hil || operator_gate)&&!full_route) {
     ensure(short_route?std::abs(path.end()-path.start()-route_length)<1e-8:path.end()-path.start()>=1,
            "Requires a straight reference of the selected route length");
     for (const auto &row:path.rows())
@@ -257,6 +278,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   std::string reason="completed", buffer;
   bool route_goal_reached=false;
+  double full_progress=path.start(),full_cte=0,full_peak_cte=0;
   bool overflow=false;
   auto emit=[&](const std::string &action,double speed,int servo) {
     ensure(!neutral_only_test || (speed==0 && servo==75),
@@ -589,7 +611,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     last_sample=now();
     const auto &pose=odom.pose();
-    if(ground&&(!(arc_corridor?ground_arc_pose_ok(pose,initial[4],initial[5],initial[2],arc_radius,route_travel_limit):
+    if(full_route) {
+      if(!ground_reference_pose_ok(path,pose,full_progress,full_cte)) {
+        events<<now()<<",ground_reference_corridor_fault,"<<t.sequence<<",s="<<full_progress
+              <<",travel="<<pose.travel<<",x="<<pose.x<<",y="<<pose.y<<'\n';
+        events.flush();fail("ground_odometry_envelope");return;
+      }
+      full_peak_cte=std::max(full_peak_cte,full_cte);
+    }
+    if(ground&&!full_route&&(!(arc_corridor?ground_arc_pose_ok(pose,initial[4],initial[5],initial[2],arc_radius,route_travel_limit):
                    first_ground_pose_ok(pose,initial[4],initial[5],initial[2],short_route?route_travel_limit:.25))||
                 (short_route&&pose.travel>route_travel_limit))) {
       fail("ground_odometry_envelope");return;
@@ -871,6 +901,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       flow.tick(now());
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
       if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
+        if(full_route) {
+          const auto &p=odom.pose();
+          const auto &goal=path.rows().back().state;
+          route_goal_reached=(session.reached()||flow.proposal().reached)&&
+             full_progress>=path.end()-.03-1e-8&&full_cte<=.02&&
+             std::hypot(p.x-goal[4],p.y-goal[5])<=.05;
+          if(!route_goal_reached){fail("full_route_goal_not_verified");continue;}
+          events<<now()<<",full_route_goal,"<<flow.transitions()<<','<<full_progress<<'\n';events.flush();
+        }
         if(short_route) {
           const auto &p=odom.pose();
           const double along=(p.x-initial[4])*std::cos(initial[2])+
@@ -926,6 +965,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           continue;
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
+        if(full_route&&std::abs(flow.proposal().progress-full_progress)>.05) {
+          fail("full_route_projection_mismatch");continue;
+        }
         const auto command=flow.proposal().command;
         if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25,servo30,full_speed010)||
             (slow&&command.speed>.0699+1e-9))) {
@@ -974,6 +1016,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
+         <<"\nground_open_racing="<<full_route
+         <<"\nfull_route_progress_m="<<full_progress
+         <<"\nfull_route_peak_corridor_cte_m="<<full_peak_cte
          <<"\nground_straight_1m="<<o.ground_straight_1m
          <<"\nground_arc_050m="<<arc
          <<"\nground_arc_r2="<<o.ground_arc_r2
@@ -990,7 +1035,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nstartup_servo_target="<<startup_target
          <<"\nstartup_servo_waits="<<flow.startup_servo_waits()
          <<"\nground_arc_radius_m="<<(arc?arc_radius:0.0)
-         <<"\nground_route_length_m="<<(short_route?route_length:0)
+         <<"\nground_route_length_m="<<((short_route||full_route)?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
          <<"\nfinal_odom_x_m="<<odom.pose().x
@@ -1054,6 +1099,6 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   return reason=="completed" && stationary && stop_ack &&
       (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
                     session.actor_updates()==0 && session.critic_updates()==0)) &&
-      (short_route?route_goal_reached:(!(hil||bench) || flow.transitions()==o.tracking_pty_steps)) ? 0:2;
+      ((short_route||full_route)?route_goal_reached:(!(hil||bench) || flow.transitions()==o.tracking_pty_steps)) ? 0:2;
 #endif
 }
