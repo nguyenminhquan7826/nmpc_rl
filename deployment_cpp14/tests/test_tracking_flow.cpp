@@ -53,6 +53,20 @@ int main(int argc,char **argv) {
     assert(!bench_wire_ok(command_frame(7,"RUN",.1,servo),7,true,true));
     assert(std::abs(wheel_angle(servo))>ground_wide_steering_limit);
   }
+  for(int servo:{50,100}) {
+    assert(!bench_command_ok(.1,servo,true,true));
+    assert(bench_command_ok(.1,servo,true,true,true));
+    assert(bench_wire_ok(command_frame(7,"RUN",.1,servo),7,true,true,true));
+    auto t=tel(1,1000,0,servo);t.enc_interval_ms=10;
+    assert(bench_sample_ok(t,false,true,true,false,true,true));
+    assert(!bench_sample_ok(t,false,true,true,false,true,false));
+    assert(!bench_sample_ok(t,false,false,false,false,true,true));
+  }
+  for(int servo:{49,101}) {
+    assert(!bench_command_ok(.1,servo,true,true,true));
+    assert(!bench_wire_ok(command_frame(7,"RUN",.1,servo),7,true,true,true));
+  }
+  assert(!bench_command_ok(.100001,50,true,true,true));
   assert(!bench_command_ok(.100001,52,true,true));
   {
     Pose arc_pose{};
