@@ -154,6 +154,10 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.5,curve_startup=True)
  def test_ground_arc_r15_slow(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.5,curve_startup=True,slow=True)
+ def test_ground_r15_yaw015_allowed(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.5,curve_startup=True,yaw015=True,yaw_spike=7.5,yaw_samples=3)
+ def test_ground_r15_yaw015_sustained_stop(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True,arc_radius=1.5,curve_startup=True,yaw015=True,yaw_spike=9.5,yaw_samples=3)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -170,7 +174,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   ref_speed=.065 if slow else .1
@@ -197,6 +201,7 @@ class TrackingPTY(unittest.TestCase):
    if wide:transport.append('--ground-steering-20deg')
    if curve_startup:transport.append('--ground-curve-startup')
    if slow:transport.append('--ground-slow-r15')
+   if yaw015:transport.append('--ground-r15-yaw015')
    if steering and not ground:transport+=['--y0','.03','--yaw0-deg','5']
    if ground:transport.append('--tracking-ground-rehearsal')
    if short_route:transport.append(('--ground-arc-r15-050m' if arc_radius==1.5 else '--ground-arc-r2-050m' if arc_radius==2. else '--ground-arc-050m') if arc else '--ground-straight-1m' if straight_1m else '--ground-short-route')
@@ -209,7 +214,7 @@ class TrackingPTY(unittest.TestCase):
    # Reproduce the observed coast: encoder total can increase in the
    # first zero instantaneous-speed sample after the final STOP.
    total_ticks=0;coast_next=0;yaw_sent=0;run_servos=[]
-   yaw_fault=abs(yaw_spike)>11.4591559026 or yaw_samples>=3
+   yaw_fault=abs(yaw_spike)>11.4591559026 or (yaw_samples>=3 and abs(yaw_spike)*math.pi/180>(.15 if yaw015 else .10))
    speed_sent=0
    speed_fault=speed_spikes>1 or (speed_spikes>0 and spike_ticks>=16)
    start=time.monotonic();next_tel=None
@@ -244,7 +249,7 @@ class TrackingPTY(unittest.TestCase):
       # Prescribed geometric telemetry, not a closed-loop vehicle simulation.
       heading= -total_ticks*(math.pi*.065*(13/38)/(11*4*19))/arc_radius*180/math.pi if arc else 0.
       gyro=reported/arc_radius*180/math.pi if arc else 0.
-      if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples:
+      if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
        gyro=yaw_spike;yaw_sent+=1
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
        f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
@@ -315,7 +320,8 @@ class TrackingPTY(unittest.TestCase):
      if yaw_fault:
       self.assertEqual(summary['reason'],'bench_speed_count_or_output_guard')
       self.assertEqual(summary['bench_guard_detail'],'yaw_rate_sustained' if yaw_samples>=3 else 'yaw_rate')
-      self.assertEqual(summary['tracking_transitions'],'0')
+      if yaw015:self.assertGreater(int(summary['tracking_transitions']),0)
+      else:self.assertEqual(summary['tracking_transitions'],'0')
       self.assertEqual(summary['stop_ack'],'1')
       self.assertEqual(summary['stationary_confirmed'],'1')
       self.assertIn(',bench_guard_detail,',(p/'out/events.csv').read_text())
@@ -343,6 +349,10 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['ground_steering_20deg'],str(int(wide)))
      self.assertEqual(summary['ground_curve_startup'],str(int(curve_startup)))
      self.assertEqual(summary['ground_slow_r15'],str(int(slow)))
+     self.assertEqual(summary['ground_r15_yaw015'],str(int(yaw015)))
+     self.assertAlmostEqual(float(summary['ground_sustained_yaw_limit_radps']),.15 if yaw015 else .10)
+     self.assertAlmostEqual(float(summary['ground_startup_sustained_yaw_limit_radps']),.10)
+     self.assertAlmostEqual(float(summary['ground_moving_yaw_limit_radps']),.20)
      self.assertAlmostEqual(float(summary['ground_reference_speed_mps']),ref_speed)
      if curve_startup:
       self.assertEqual(summary['startup_servo_target'],'85')
@@ -480,6 +490,7 @@ class TrackingPTY(unittest.TestCase):
        good+['--ground-arc-r15-050m'],
        good+['--ground-curve-startup'],
        good+['--ground-slow-r15'],
+       good+['--ground-r15-yaw015'],
        good+['--drive'],
        good+['--tracking-raised-bench'],
        good+['--mode','critic_adapt']]:
