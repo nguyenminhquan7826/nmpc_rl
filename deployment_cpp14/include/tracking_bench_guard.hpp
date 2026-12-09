@@ -1,5 +1,8 @@
 #pragma once
 #include "hardware_control.hpp"
+#include "reference_path.hpp"
+#include <algorithm>
+#include <limits>
 #include <cmath>
 namespace deployment {
 constexpr double bench_request_max=.10, bench_measured_max=.12;
@@ -57,6 +60,36 @@ inline bool ground_arc_pose_ok(const Pose &p,double x0,double y0,double yaw0,
   return std::isfinite(progress)&&std::isfinite(cte)&&std::isfinite(yaw_error)&&
          progress>=-.01&&progress<=progress_max&&std::abs(cte)<=.05&&
          std::abs(yaw_error)<=.15;
+}
+// Independent local corridor: never search a distant segment or jump at a crossing.
+inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,
+                                     double &progress,double &cte) {
+  if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.yaw)||
+     !std::isfinite(p.travel)||p.travel<-.01||p.travel>path.end()-path.start()+.10||
+     !std::isfinite(progress)||progress<path.start()||progress>path.end())return false;
+  const auto &rows=path.rows();
+  const double lo=std::max(path.start(),progress-.025);
+  const double hi=std::min(path.end(),progress+.025);
+  auto it=std::lower_bound(rows.begin(),rows.end(),lo,
+      [](const RouteRow &r,double s){return r.s<s;});
+  if(it!=rows.begin())--it;
+  double best=std::numeric_limits<double>::infinity(),s_best=progress;
+  for(;it+1!=rows.end()&&it->s<=hi;++it) {
+    const auto &a=*it,&b=*(it+1);
+    const double ds=b.s-a.s,dx=b.state[4]-a.state[4],dy=b.state[5]-a.state[5];
+    const double den=dx*dx+dy*dy;
+    if(ds<=0||den<=0||b.s<lo)continue;
+    const double l=std::max(0.,(lo-a.s)/ds),h=std::min(1.,(hi-a.s)/ds);
+    if(l>h)continue;
+    const double t=std::max(l,std::min(h,((p.x-a.state[4])*dx+(p.y-a.state[5])*dy)/den));
+    const double d=std::hypot(p.x-a.state[4]-t*dx,p.y-a.state[5]-t*dy);
+    if(d<best){best=d;s_best=a.s+t*ds;}
+  }
+  if(!std::isfinite(best)||best>.05||std::abs(s_best-path.start()-p.travel)>.30)return false;
+  const auto x=path.interpolate(s_best);
+  const double e=p.yaw-x[2];
+  if(std::abs(std::atan2(std::sin(e),std::cos(e)))>.15)return false;
+  progress=s_best;cte=best;return true;
 }
 inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false) {
   if((servo25&&!wide)||(servo30&&(!servo25||!wide)))return false;
