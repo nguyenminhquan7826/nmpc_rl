@@ -16,6 +16,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const double route_length=o.ground_straight_1m?1.0:.5;
   const double route_travel_limit=route_length+.10;
   const bool slow=o.ground_slow_r15;
+  const bool r15_yaw015=o.ground_r15_yaw015;
   const double reference_speed=slow?.065:.10;
   const double active_limit=o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
@@ -509,10 +510,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     if(ground&&wire==WirePhase::Active&&
        (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking)&&
-       ground_yaw.update(t)) {
+       ground_yaw.update(t,r15_yaw015&&flow.phase()==TrackingPhase::Tracking)) {
       bench_guard_detail="yaw_rate_sustained";
       events<<now()<<",bench_guard_detail,"<<t.sequence<<",yaw_rate_sustained,yaw_radps="
-            <<t.gyro_dps*pi/180<<",consecutive="<<ground_yaw.streak<<'\n';
+            <<t.gyro_dps*pi/180<<",limit_radps="
+            <<(r15_yaw015&&flow.phase()==TrackingPhase::Tracking?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
+            <<",consecutive="<<ground_yaw.streak<<'\n';
       events.flush();
       fail("bench_speed_count_or_output_guard");return;
     }
@@ -977,7 +980,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nbench_guard_detail="<<bench_guard_detail
          <<"\nbench_peak_abs_yaw_rate_radps="<<bench_peak_yaw_rate
          <<"\nground_moving_yaw_limit_radps="<<(ground?ground_moving_yaw_rate_max:bench_yaw_rate_max)
-         <<"\nground_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
+         <<"\nground_r15_yaw015="<<r15_yaw015
+         <<"\nground_startup_sustained_yaw_limit_radps="<<ground_sustained_yaw_rate_max
+         <<"\nground_sustained_yaw_limit_radps="<<(r15_yaw015?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max)
          <<"\nground_raw_transient_limit_mps="<<ground_raw_transient_max
          <<"\nground_speed_transients="<<ground_speed_transients
          <<"\nbench_peak_v80_mps="<<bench_peak_v80
