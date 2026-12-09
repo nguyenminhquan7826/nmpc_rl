@@ -144,6 +144,8 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True)
  def test_ground_arc_050m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True)
+ def test_ground_arc_wide_steering(self):
+  self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,arc=True,wide=True)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -160,7 +162,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   with tempfile.TemporaryDirectory() as d:
@@ -183,6 +185,7 @@ class TrackingPTY(unittest.TestCase):
    if rehearsal:transport+=['--tracking-bench-rehearsal','--x0','0','--y0','0','--yaw0-deg','0']
    if velocity80:transport.append('--bench-velocity80')
    if steering:transport.append('--bench-steering')
+   if wide:transport.append('--ground-steering-20deg')
    if steering and not ground:transport+=['--y0','.03','--yaw0-deg','5']
    if ground:transport.append('--tracking-ground-rehearsal')
    if short_route:transport.append('--ground-arc-050m' if arc else '--ground-straight-1m' if straight_1m else '--ground-short-route')
@@ -262,7 +265,7 @@ class TrackingPTY(unittest.TestCase):
        if rehearsal:
         self.assertGreaterEqual(speed,0)
         self.assertLessEqual(speed,.10)
-        if steering:self.assertTrue(70<=servo<=80)
+        if steering:self.assertTrue((52<=servo<=98) if wide else (70<=servo<=80))
         else:self.assertEqual(servo,75)
        if neutral:
         self.assertEqual(speed,0)
@@ -326,6 +329,9 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['ground_short_route'],'1')
      self.assertEqual(summary['ground_straight_1m'],str(int(straight_1m)))
      self.assertEqual(summary['ground_arc_050m'],str(int(arc)))
+     self.assertEqual(summary['ground_steering_20deg'],str(int(wide)))
+     self.assertEqual(summary['tracking_servo_min'],'52' if wide else '70')
+     self.assertEqual(summary['tracking_servo_max'],'98' if wide else '80')
      if arc:self.assertGreater(float(summary['final_odom_y_m']),.02)
      self.assertGreaterEqual(float(summary['final_odom_x_m']),.97 if straight_1m else 4*math.sin(.47/4)-.001 if arc else .47)
      self.assertLessEqual(float(summary['final_odom_travel_m']),1.10 if straight_1m else .60)
@@ -384,7 +390,7 @@ class TrackingPTY(unittest.TestCase):
       self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
       self.assertEqual(r['success'],'1')
       self.assertEqual(r['clipped'],'0')
-      if steering:self.assertTrue(70<=int(r['servo_request'])<=80)
+      if steering:self.assertTrue((52<=int(r['servo_request'])<=98) if wide else (70<=int(r['servo_request'])<=80))
       else:
        self.assertEqual(int(r['servo_request']),75)
        self.assertAlmostEqual(float(r['control1']),0.,places=6)
@@ -451,6 +457,7 @@ class TrackingPTY(unittest.TestCase):
        ['--bench-velocity80','--confirm-clear-ground-cutoff-ready'],
        good+['--tracking-bench-steps','11'],
        good+['--ground-short-route'], good+['--ground-straight-1m'], good+['--ground-arc-050m'],
+       good+['--ground-steering-20deg'],
        good+['--drive'],
        good+['--tracking-raised-bench'],
        good+['--mode','critic_adapt']]:
