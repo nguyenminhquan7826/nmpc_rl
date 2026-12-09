@@ -13,11 +13,11 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
                                  unsigned seed, bool bench_command_constraint,
-                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit)
+                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
       bench_speed_limit_(bench_speed_limit),
       bench_command_constraint_(bench_command_constraint),
-      bench_allow_steering_(bench_allow_steering), wide_steering_(wide_steering) {
+      bench_allow_steering_(bench_allow_steering), wide_steering_(wide_steering), servo25_(servo25) {
   n_ = integer(c, "N", 1, 200);
   ts_ = scalar(c, "Ts");
   ensure(ts_ >= .04 && ts_ <= .1, "Hardware Ts must be 40..100ms");
@@ -46,9 +46,11 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   ensure(bench_speed_limit_==bench_request_max ||
          (bench_speed_limit_==.07 && bench_command_constraint_ && wide_steering_),
          "Invalid bounded speed profile");
+  ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && bench_speed_limit_==.10),
+         "Servo25 requires bounded wide tracking at standard speed");
   if (bench_allow_steering_) {
-    const double cap=std::abs(wheel_angle(wide_steering_?ground_wide_servo_max:bench_servo_max,limits_.servo_sign));
-    ensure(!wide_steering_ || cap<=ground_wide_steering_limit, "Wide steering exceeds 20 degrees");
+    const double cap=std::abs(wheel_angle(ground_servo_max(wide_steering_,servo25_),limits_.servo_sign));
+    ensure(!wide_steering_ || cap<=(servo25_?ground_servo25_steering_limit:ground_wide_steering_limit), "Wide steering exceeds selected profile");
     limits_.max_steering=std::min(limits_.max_steering,cap);
     config_["input_lower"][1]=std::max(lo[1],-limits_.max_steering);
     config_["input_upper"][1]=std::min(hi[1],limits_.max_steering);
@@ -233,7 +235,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
     if (bench_command_constraint_ &&
-        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_) ||
+        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_,servo25_) ||
          step_.command.speed>bench_speed_limit_-.0001+1e-9 ||
          (!bench_allow_steering_ && std::abs(step_.control[1]) > 1e-6)))
       step_.command.clipped = true;
