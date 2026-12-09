@@ -164,6 +164,27 @@ int main(int argc,char **argv) {
        c=read_numbers(argv[3],"NMPC_HARDWARE_V1");
   c["state_lower"][0]=.05;
   auto path=ReferencePath::load_csv(argv[2]);
+  {
+    double progress=path.start(),cte=0;
+    const auto initial=path.interpolate(progress);
+    Pose p{};p.x=initial[4];p.y=initial[5];p.yaw=initial[2];
+    assert(ground_reference_pose_ok(path,p,progress,cte));
+    const double next_s=path.start()+.01;
+    const auto next=path.interpolate(next_s);
+    p.x=next[4];p.y=next[5];p.yaw=next[2];p.travel=.01;
+    assert(ground_reference_pose_ok(path,p,progress,cte));
+    assert(std::abs(progress-next_s)<1e-6&&cte<1e-6);
+    const double before=progress;
+    auto outside=p;outside.x+=.10*std::sin(p.yaw);outside.y-=.10*std::cos(p.yaw);
+    assert(!ground_reference_pose_ok(path,outside,progress,cte)&&progress==before);
+    outside=p;outside.yaw+=.16;
+    assert(!ground_reference_pose_ok(path,outside,progress,cte)&&progress==before);
+    outside=p;outside.travel=path.end()-path.start()+.101;
+    assert(!ground_reference_pose_ok(path,outside,progress,cte)&&progress==before);
+    const auto distant=path.interpolate(path.start()+.50);
+    outside=p;outside.x=distant[4];outside.y=distant[5];outside.yaw=distant[2];outside.travel=.50;
+    assert(!ground_reference_pose_ok(path,outside,progress,cte)&&progress==before);
+  }
   for (Mode mode:{Mode::Fixed,Mode::ActorAdapt,Mode::CriticAdapt,Mode::FullAdapt}) {
     HardwareSession s(m,c,path,mode,0);
     TrackingFlow f(s);
