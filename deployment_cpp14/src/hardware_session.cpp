@@ -101,7 +101,8 @@ void HardwareSession::initialize_tracking(const Pose &p,
              h.request >= config_.at("state_lower")[0] &&
              h.request <= config_.at("state_upper")[0] &&
              (h.servo==75 || (bench_allow_steering_ && wide_steering_ &&
-                             h.servo==75+10*limits_.servo_sign)),
+                             (h.servo==75+10*limits_.servo_sign ||
+                              h.servo==75+15*limits_.servo_sign))),
          "Invalid startup handoff");
   std::vector<double> prev{(h.request - h.vx_before) / ts_ + drag_,
                            wheel_angle(h.servo, limits_.servo_sign)};
