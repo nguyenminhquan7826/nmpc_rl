@@ -90,6 +90,9 @@ int main(int argc,char **argv) {
     Pose r1{};r1.x=std::sin(.5);r1.y=1-std::cos(.5);r1.yaw=.5;r1.travel=.5;
     assert(ground_arc_pose_ok(r1,0,0,0,1,.6));
     r1.yaw+=.16;assert(!ground_arc_pose_ok(r1,0,0,0,1,.6));
+    Pose r08{};r08.x=.8*std::sin(.5/.8);r08.y=.8*(1-std::cos(.5/.8));r08.yaw=.5/.8;r08.travel=.5;
+    assert(ground_arc_pose_ok(r08,0,0,0,.8,.6));
+    r08.yaw+=.16;assert(!ground_arc_pose_ok(r08,0,0,0,.8,.6));
   }
   // Both directions: original threshold, experimental threshold, hard ceiling.
   for(int direction:{-1,1}) {
