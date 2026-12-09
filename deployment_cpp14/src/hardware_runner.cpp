@@ -360,7 +360,7 @@ Options options(int argc, char **argv) {
          "Slow R1 requires explicit R1 servo25 curve profile");
   ensure(!o.ground_slow_r15 || (o.ground_curve_startup && o.ground_arc_r15),
          "Slow R1.5 requires bounded R1.5 curve startup");
-  ensure(!o.ground_r15_yaw015 || ((o.ground_curve_startup && (o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) || o.ground_open_racing) && !o.ground_slow_r15),
+  ensure(!o.ground_r15_yaw015 || (((o.ground_curve_startup && (o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08)) || o.ground_open_racing) && !o.ground_slow_r15),
          "Arc yaw profile requires explicit R1.5 or R1 curve startup");
   ensure(!o.ground_arc_r08 || (o.ground_vref010 && o.ground_vmin025 && o.ground_servo30_yaw2x),
          "R0.8 requires explicit standard-speed full-servo profile");
