@@ -112,11 +112,20 @@ int main(int argc,char **argv) {
     assert(bench_command_ok(.0699,servo,true,true,true,true));
     assert(!bench_command_ok(.07,servo,true,true,true,true));
     assert(bench_wire_ok(command_frame(7,"RUN",.0699,servo),7,true,true,true,true));
+    assert(bench_command_ok(.0999,servo,true,true,true,true,true));
+    assert(!bench_command_ok(.1000,servo,true,true,true,true,true));
+    assert(!bench_command_ok(.0999,servo,true,true,true,true,false));
+    assert(bench_wire_ok(command_frame(7,"RUN",.0999,servo),7,true,true,true,true,true));
+    assert(!bench_wire_ok(command_frame(7,"RUN",.0999,servo),7,true,true,true,true,false));
     auto t=tel(1,1000,0,servo);t.enc_interval_ms=10;
     assert(bench_sample_ok(t,false,true,true,false,true,true,true,true));
     assert(!bench_sample_ok(t,false,true,true,false,true,true));
   }
-  for(int servo:{44,106}) assert(!bench_command_ok(.0699,servo,true,true,true,true));
+  for(int servo:{44,106}) {
+    assert(!bench_command_ok(.0699,servo,true,true,true,true));
+    assert(!bench_command_ok(.0999,servo,true,true,true,true,true));
+  }
+  assert(!bench_command_ok(.0999,75,true,true,true,false,true));
   for(int sign:{-1,1}) {
     GroundYawPersistence full;
     for(unsigned i=1;i<=3;++i) {
