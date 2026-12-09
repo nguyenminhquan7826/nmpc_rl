@@ -11,6 +11,9 @@ inline bool ground_speed_windows_ok(double v40,double v80,bool isolated) {
          v40>=0&&v40<bench_measured_max&&v80>=0&&v80<bench_measured_max;
 }
 constexpr int bench_servo_min=70, bench_servo_max=80;
+// Integer commands 51/99 exceed 20 bicycle degrees with the calibrated cubic.
+constexpr int ground_wide_servo_min=52, ground_wide_servo_max=98;
+constexpr double ground_wide_steering_limit=20*pi/180;
 constexpr double bench_yaw_rate_max=.10, ground_moving_yaw_rate_max=.20;
 constexpr double ground_sustained_yaw_rate_max=.10;
 // First ground test: encoder/IMU odometry envelope, not an independent
@@ -23,13 +26,14 @@ inline bool first_ground_pose_ok(const Pose &p,double x0,double y0,double yaw0,d
   return std::isfinite(along)&&std::isfinite(lateral)&&std::isfinite(yaw)&&
          along>=-.01&&along<=along_max&&std::abs(lateral)<=.05&&std::abs(yaw)<=.15;
 }
-inline bool bench_servo_ok(int servo,bool allow_steering=false) {
-  return allow_steering ? servo>=bench_servo_min&&servo<=bench_servo_max : servo==75;
+inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false) {
+  return allow_steering ? servo>=(wide?ground_wide_servo_min:bench_servo_min)&&
+      servo<=(wide?ground_wide_servo_max:bench_servo_max) : servo==75;
 }
-inline bool bench_command_ok(double speed,int servo,bool allow_steering=false) {
-  return std::isfinite(speed)&&speed>=0&&speed<=bench_request_max&&bench_servo_ok(servo,allow_steering);
+inline bool bench_command_ok(double speed,int servo,bool allow_steering=false,bool wide=false) {
+  return std::isfinite(speed)&&speed>=0&&speed<=bench_request_max&&bench_servo_ok(servo,allow_steering,wide);
 }
-inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false) {
+inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false,bool wide=false) {
   if(line==command_frame(seq,"STOP",0,75)||line==command_frame(seq,"ARM",0,75))return true;
   const std::string prefix="CTL,1,"+std::to_string(seq)+",RUN,";
   if(line.compare(0,prefix.size(),prefix)!=0)return false;
@@ -39,7 +43,7 @@ inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_s
     const double speed=std::stod(payload,&used);
     if(used>=payload.size()||payload[used]!=',')return false;
     const int servo=std::stoi(payload.substr(used+1));
-    return bench_command_ok(speed,servo,allow_steering)&&
+    return bench_command_ok(speed,servo,allow_steering,wide)&&
            line==command_frame(seq,"RUN",speed,servo);
   } catch (...) {return false;}
 }
@@ -74,7 +78,7 @@ struct GroundYawPersistence {
 };
 inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=false,
                                          bool allow_steering=false,bool ground_moving=false,
-                                         bool ground_speed_candidate=false) {
+                                         bool ground_speed_candidate=false,bool wide=false) {
   const double v=bench_count_speed(t);
   const double lower=post_stop?-.01:0;
   if(t.enc_interval_ms==0||t.enc_interval_ms>100)return "encoder_interval";
@@ -83,7 +87,7 @@ inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=fals
   if(!std::isfinite(t.speed)||t.speed<lower||t.speed>=raw_limit)return "raw_speed";
   if(!std::isfinite(v)||v<lower||v>=raw_limit)return "count_speed";
   if(std::abs(t.speed-v)>.005)return "speed_count_mismatch";
-  if(!bench_servo_ok(t.servo_deg,allow_steering))return "servo_range";
+  if(!bench_servo_ok(t.servo_deg,allow_steering,wide))return "servo_range";
   if(t.pwm<0||(post_stop&&(t.speed<0||v<0)&&t.pwm!=0))return "pwm_or_recoil";
   const double yaw_limit=ground_moving?ground_moving_yaw_rate_max:bench_yaw_rate_max;
   if(!std::isfinite(t.gyro_dps)||std::abs(t.gyro_dps*pi/180)>yaw_limit)return "yaw_rate";
@@ -91,8 +95,8 @@ inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=fals
 }
 inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,
                             bool allow_steering=false,bool ground_moving=false,
-                            bool ground_speed_candidate=false) {
-  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving,ground_speed_candidate);
+                            bool ground_speed_candidate=false,bool wide=false) {
+  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving,ground_speed_candidate,wide);
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
   const auto dt=t.enc_ms-prev.enc_ms;
