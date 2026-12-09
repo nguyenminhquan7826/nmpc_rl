@@ -84,6 +84,7 @@ public:
   bool finished() const { return finished_; }
   double startup_request() const { return lifecycle_.request(); }
   int startup_servo() const { return lifecycle_.startup_servo(); }
+  unsigned startup_servo_waits() const { return lifecycle_.startup_servo_waits(); }
   void fault(const std::string &why) {
     clear_transaction();
     lifecycle_.fault(why);
