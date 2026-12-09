@@ -64,9 +64,9 @@ class TrackingFlow {
 public:
   TrackingFlow(HardwareSession &session, double floor = .05,
                double ceiling = .15, bool allow_stop_recoil = false,
-               bool use_velocity_estimate = false)
+               bool use_velocity_estimate = false, int startup_servo_target=75)
       : session_(session),
-        lifecycle_(floor, ceiling, .08, .01, session.period(),allow_stop_recoil),
+        lifecycle_(floor, ceiling, .08, .01, session.period(),allow_stop_recoil,startup_servo_target),
         ts_(session.period()), floor_(floor), ceiling_(ceiling),
         use_velocity_estimate_(use_velocity_estimate) {}
   TrackingPhase phase() const { return lifecycle_.phase(); }
@@ -83,6 +83,7 @@ public:
   bool needs_stop() const { return lifecycle_.needs_stop(); }
   bool finished() const { return finished_; }
   double startup_request() const { return lifecycle_.request(); }
+  int startup_servo() const { return lifecycle_.startup_servo(); }
   void fault(const std::string &why) {
     clear_transaction();
     lifecycle_.fault(why);
