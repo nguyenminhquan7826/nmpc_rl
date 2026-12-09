@@ -54,6 +54,23 @@ int main(int argc,char **argv) {
     assert(std::abs(wheel_angle(servo))>ground_wide_steering_limit);
   }
   assert(!bench_command_ok(.100001,52,true,true));
+  {
+    Pose arc_pose{};
+    arc_pose.x=2*std::sin(.25);arc_pose.y=2*(1-std::cos(.25));
+    arc_pose.yaw=.25;arc_pose.travel=.5;
+    assert(ground_arc_pose_ok(arc_pose,0,0,0,2,.6));
+    assert(!first_ground_pose_ok(arc_pose,0,0,0,.6));
+    auto outside=arc_pose;outside.y+=.07;
+    assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+    outside=arc_pose;outside.yaw+=.16;
+    assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+    outside=arc_pose;outside.travel=.601;
+    assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+    outside=arc_pose;outside.x=2*std::sin(.31);outside.y=2*(1-std::cos(.31));outside.yaw=.31;
+    assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+    outside=arc_pose;outside.x=NAN;
+    assert(!ground_arc_pose_ok(outside,0,0,0,2,.6));
+  }
   auto a=tel(1,1000,0);a.enc_interval_ms=10;
   assert(bench_sample_ok(a));
   auto b=a;b.enc_ms=1040;b.total_ticks=40;b.delta_ticks=10;
