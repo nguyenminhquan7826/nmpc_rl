@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "tracking_bench_guard.hpp"
+#include "tracking_warm_start.hpp"
 #include <algorithm>
 #include <chrono>
 namespace deployment {
@@ -176,13 +177,12 @@ HardwareStep HardwareSession::propose(const Pose &p) {
   auto attempt_guess = guess_;
   Values result;
   auto attempt = [&]() {
+    const double accel_cap=drag_+(bench_request_max-.0001-p.vx)/ts_;
+    if(bench_command_constraint_ && bench_allow_steering_)
+      project_tracking_guess(*solver_,config_,x,previous_,accel_cap,attempt_guess);
     solver_->set_step(x, previous_, ref.states, attempt_guess, proposal.q,
                       proposal.r, proposal.p);
     if (bench_command_constraint_) {
-      const double speed_cap = bench_request_max - 0.0001;
-      const double accel_cap =
-          drag_ + (speed_cap - p.vx) / ts_;
-
       result = solver_->evaluate_and_solve(accel_cap, !bench_allow_steering_);
     } else {
       result = solver_->evaluate_and_solve();
