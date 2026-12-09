@@ -27,6 +27,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool wide=o.ground_steering_20deg;
   const bool servo25=o.ground_servo25;
   const bool servo30=o.ground_servo30_yaw2x;
+  const bool full_speed010=o.ground_vref010;
   const double tracking_floor=o.ground_vmin025?.025:.05;
   const bool curve_startup=o.ground_curve_startup;
   const int startup_offset=o.ground_arc_r1?15:10;
@@ -145,6 +146,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   port.wide_steering=wide;
   port.servo25=servo25;
   port.servo30=servo30;
+  port.full_speed010=full_speed010;
   port.tx=&tx;
   port.drive=true;
   std::signal(SIGINT,signal_handler);
@@ -263,7 +265,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                     (action=="RUN" || (speed==0 && servo==75))),
            "Invalid virtual command");
     if((bench||allow_steering)&&action!="STOP") {
-      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30)&&
+      ensure(!interrupted&&!operator_stop&&operator_start&&bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30,full_speed010)&&
              (!slow||speed<=.0699+1e-9),
              "Raised bench command admission rejected");
       if(action=="ARM")bench_arm_time=now();
@@ -924,7 +926,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         }
         max_proposal_ms=std::max(max_proposal_ms,proposal_ms);
         const auto command=flow.proposal().command;
-        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25,servo30)||
+        if((bench||use_v80)&&(!bench_command_ok(command.speed,command.servo,allow_steering,wide,servo25,servo30,full_speed010)||
             (slow&&command.speed>.0699+1e-9))) {
           fail("bench_command_limit");continue;
         }
@@ -965,6 +967,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_servo25="<<(servo25&&!servo30)
          <<"\nground_servo30_yaw2x="<<servo30
          <<"\nground_vmin025="<<o.ground_vmin025
+         <<"\nground_vref010="<<full_speed010
          <<"\ntracking_speed_floor_mps="<<tracking_floor
          <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25,servo30):75)
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
