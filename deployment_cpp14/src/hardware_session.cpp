@@ -46,8 +46,8 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   ensure(bench_speed_limit_==bench_request_max ||
          (bench_speed_limit_==.07 && bench_command_constraint_ && wide_steering_),
          "Invalid bounded speed profile");
-  ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && bench_speed_limit_==.10),
-         "Servo25 requires bounded wide tracking at standard speed");
+  ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && (bench_speed_limit_==.10||bench_speed_limit_==.07)),
+         "Servo25 requires bounded wide tracking");
   if (bench_allow_steering_) {
     const double cap=std::abs(wheel_angle(ground_servo_max(wide_steering_,servo25_),limits_.servo_sign));
     ensure(!wide_steering_ || cap<=(servo25_?ground_servo25_steering_limit:ground_wide_steering_limit), "Wide steering exceeds selected profile");
