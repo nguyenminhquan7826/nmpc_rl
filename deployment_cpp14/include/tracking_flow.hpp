@@ -65,9 +65,10 @@ public:
   TrackingFlow(HardwareSession &session, double floor = .05,
                double ceiling = .15, bool allow_stop_recoil = false,
                bool use_velocity_estimate = false, int startup_servo_target=75,
-               double startup_speed_target=.08)
+               double startup_speed_target=.08,
+               double startup_initial_request=.01)
       : session_(session),
-        lifecycle_(floor, ceiling, startup_speed_target, .01, session.period(),allow_stop_recoil,startup_servo_target),
+        lifecycle_(floor, ceiling, startup_speed_target, .01, session.period(),allow_stop_recoil,startup_servo_target,startup_initial_request),
         ts_(session.period()), floor_(floor), ceiling_(ceiling),
         use_velocity_estimate_(use_velocity_estimate) {}
   TrackingPhase phase() const { return lifecycle_.phase(); }

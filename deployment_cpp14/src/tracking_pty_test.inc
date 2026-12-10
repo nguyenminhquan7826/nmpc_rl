@@ -205,7 +205,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(::tcflush(port.fd,TCIFLUSH)==0,"Post-startup serial flush failed");
     ensure(!interrupted,"Interrupted before synchronization");
   }
-  TrackingFlow flow(session,tracking_floor,raw_ceiling,operator_gate,use_v80,startup_target,startup_speed);
+  TrackingFlow flow(session,tracking_floor,raw_ceiling,operator_gate,use_v80,startup_target,startup_speed,speed020?.03:.01);
   velocity_shadow::VelocityShadow estimator;
   std::ofstream velocity_log;
   if(use_v80) {

@@ -17,7 +17,7 @@ class TrackingLifecycle {
   TrackingPhase phase_ = TrackingPhase::Idle;
   std::string reason_;
   double entered_ = 0, last_host_ = 0, sent_ = 0, acked_ = 0;
-  double floor_, ceiling_, target_, increment_, ts_;
+  double floor_, ceiling_, target_, increment_, ts_, initial_request_;
   bool allow_stop_recoil_;
   int startup_servo_target_;
   int startup_previous_servo_=75;
@@ -80,9 +80,10 @@ public:
   explicit TrackingLifecycle(double floor = .05, double ceiling = .15,
                              double target = .08, double increment = .01,
                              double ts = .08, bool allow_stop_recoil = false,
-                             int startup_servo_target = 75)
+                             int startup_servo_target = 75,
+                             double initial_request = .01)
       : floor_(floor), ceiling_(ceiling), target_(target),
-        increment_(increment), ts_(ts),allow_stop_recoil_(allow_stop_recoil),
+        increment_(increment), ts_(ts),initial_request_(initial_request),allow_stop_recoil_(allow_stop_recoil),
         startup_servo_target_(startup_servo_target) {
     if(startup_servo_target_!=75&&startup_servo_target_!=65&&startup_servo_target_!=85&&
        startup_servo_target_!=60&&startup_servo_target_!=90&&
@@ -92,7 +93,10 @@ public:
           std::isfinite(target) && std::isfinite(increment) &&
           std::isfinite(ts) && floor > 0 && target >= floor + .01 &&
           target + .02 <= ceiling && increment > 0 && increment <= .01 &&
-          ts >= .04 && ts <= .1))
+          ts >= .04 && ts <= .1 &&
+          std::isfinite(initial_request) &&
+          initial_request > 0 && initial_request <= .03 &&
+          initial_request <= target))
       throw std::invalid_argument("Invalid startup candidate");
   }
   TrackingPhase phase() const { return phase_; }
@@ -146,7 +150,9 @@ public:
       return false;
     }
     if (request_ > 0 && now - sent_ + 1e-9 < ts_) return false;
-    request_ = std::min(target_, request_ + increment_);
+    request_ = request_ == 0
+        ? initial_request_
+        : std::min(target_, request_ + increment_);
     startup_previous_servo_=last_.servo;
     startup_servo_waited_=false;
     const int next_servo=last_.servo+std::max(-2,std::min(2,startup_servo_target_-last_.servo));
