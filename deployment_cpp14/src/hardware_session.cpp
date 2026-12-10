@@ -44,12 +44,12 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
          "Steering bench requires bounded fixed tracking");
   ensure(!wide_steering_ || bench_allow_steering_, "Wide steering requires bounded steering");
   ensure(bench_speed_limit_==bench_request_max ||
-         (bench_speed_limit_==.07 && bench_command_constraint_ && wide_steering_),
+         ((bench_speed_limit_==.07 || (bench_speed_limit_==.20&&servo30_&&vx_min==.025&&limits_.max_speed==.24)) && bench_command_constraint_ && wide_steering_),
          "Invalid bounded speed profile");
-  ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && (bench_speed_limit_==.10||bench_speed_limit_==.07)),
+  ensure(!servo25_ || (wide_steering_ && bench_command_constraint_ && (bench_speed_limit_==.10||bench_speed_limit_==.07||bench_speed_limit_==.20)),
          "Servo25 requires bounded wide tracking");
   ensure(!servo30_ || (servo25_ && wide_steering_ && bench_command_constraint_ &&
-         (bench_speed_limit_==.07 || (bench_speed_limit_==.10 && vx_min==.025))),
+         (bench_speed_limit_==.07 || ((bench_speed_limit_==.10||bench_speed_limit_==.20) && vx_min==.025))),
          "Full servo requires bounded low-speed tracking or explicit 0.025 floor at standard speed");
   if (bench_allow_steering_) {
     const double cap=std::abs(wheel_angle(ground_servo_max(wide_steering_,servo25_,servo30_),limits_.servo_sign));
@@ -239,7 +239,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
         std::min(config_.at("input_upper")[1],
                  previous_[1] + config_.at("du_upper")[1]));
     if (bench_command_constraint_ &&
-        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_,servo25_,servo30_,servo30_&&bench_speed_limit_==.10) ||
+        (!bench_command_ok(step_.command.speed,step_.command.servo,bench_allow_steering_,wide_steering_,servo25_,servo30_,servo30_&&(bench_speed_limit_==.10||bench_speed_limit_==.20),bench_speed_limit_==.20) ||
          step_.command.speed>bench_speed_limit_-.0001+1e-9 ||
          (!bench_allow_steering_ && std::abs(step_.control[1]) > 1e-6)))
       step_.command.clipped = true;
