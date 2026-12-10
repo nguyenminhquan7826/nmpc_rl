@@ -9,9 +9,14 @@ constexpr double bench_request_max=.10, bench_measured_max=.12;
 // Ground-only transient allowance: one extra 10 ms encoder count.
 // The runner must additionally validate fresh 40/80 ms cumulative counts.
 constexpr double ground_raw_transient_max=.13;
-inline bool ground_speed_windows_ok(double v40,double v80,bool isolated) {
+// Separate opt-in experiment; the 0.10 m/s profile remains unchanged.
+constexpr double speed020_request_max=.20, speed020_measured_max=.24;
+constexpr double speed020_raw_max=.25, speed020_firmware_ceiling=.26;
+constexpr double speed020_yaw_sustained=.45, speed020_yaw_hard=.60;
+inline bool ground_speed_windows_ok(double v40,double v80,bool isolated,bool speed020=false) {
+  const double limit=speed020?speed020_measured_max:bench_measured_max;
   return isolated&&std::isfinite(v40)&&std::isfinite(v80)&&
-         v40>=0&&v40<bench_measured_max&&v80>=0&&v80<bench_measured_max;
+         v40>=0&&v40<limit&&v80>=0&&v80<limit;
 }
 constexpr int bench_servo_min=70, bench_servo_max=80;
 // Integer commands 51/99 exceed 20 bicycle degrees with the calibrated cubic.
@@ -96,11 +101,11 @@ inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false,b
   return allow_steering ? servo>=ground_servo_min(wide,servo25,servo30)&&
       servo<=ground_servo_max(wide,servo25,servo30) : servo==75;
 }
-inline bool bench_command_ok(double speed,int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false) {
-  if(full_speed010&&!servo30)return false;
-  return std::isfinite(speed)&&speed>=0&&speed<=(servo30?(full_speed010?.0999:.0699):bench_request_max)&&bench_servo_ok(servo,allow_steering,wide,servo25,servo30);
+inline bool bench_command_ok(double speed,int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false,bool speed020=false) {
+  if((full_speed010&&!servo30)||(speed020&&(!full_speed010||!servo30||!allow_steering)))return false;
+  return std::isfinite(speed)&&speed>=0&&speed<=(speed020?.1999:servo30?(full_speed010?.0999:.0699):bench_request_max)&&bench_servo_ok(servo,allow_steering,wide,servo25,servo30);
 }
-inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false) {
+inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false,bool full_speed010=false,bool speed020=false) {
   if(line==command_frame(seq,"STOP",0,75)||line==command_frame(seq,"ARM",0,75))return true;
   const std::string prefix="CTL,1,"+std::to_string(seq)+",RUN,";
   if(line.compare(0,prefix.size(),prefix)!=0)return false;
@@ -110,7 +115,7 @@ inline bool bench_wire_ok(const std::string &line,std::uint32_t seq,bool allow_s
     const double speed=std::stod(payload,&used);
     if(used>=payload.size()||payload[used]!=',')return false;
     const int servo=std::stoi(payload.substr(used+1));
-    return bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30,full_speed010)&&
+    return bench_command_ok(speed,servo,allow_steering,wide,servo25,servo30,full_speed010,speed020)&&
            line==command_frame(seq,"RUN",speed,servo);
   } catch (...) {return false;}
 }
@@ -128,9 +133,9 @@ struct GroundYawPersistence {
   int direction=0;
   std::uint32_t last_ms=0,last_seq=0;
   bool have=false;
-  bool update(const Telemetry &t,bool r15_tracking_profile=false,bool full_tracking_profile=false) {
+  bool update(const Telemetry &t,bool r15_tracking_profile=false,bool full_tracking_profile=false,bool speed020=false) {
     const double r=t.gyro_dps*pi/180;
-    const double limit=full_tracking_profile?ground_full_tracking_yaw_rate_max:r15_tracking_profile?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max;
+    const double limit=full_tracking_profile?(speed020?speed020_yaw_sustained:ground_full_tracking_yaw_rate_max):r15_tracking_profile?ground_r15_tracking_yaw_rate_max:ground_sustained_yaw_rate_max;
     const int sign=r>limit?1:r<-limit?-1:0;
     if(have) {
       const auto dt=t.imu_ms-last_ms, ds=t.sequence-last_seq;
@@ -146,26 +151,26 @@ struct GroundYawPersistence {
 inline const char *bench_sample_violation(const Telemetry &t,bool post_stop=false,
                                          bool allow_steering=false,bool ground_moving=false,
                                          bool ground_speed_candidate=false,bool wide=false,bool servo25=false,
-                                         bool servo30=false,bool full_tracking_profile=false) {
+                                         bool servo30=false,bool full_tracking_profile=false,bool speed020=false) {
   const double v=bench_count_speed(t);
   const double lower=post_stop?-.01:0;
   if(t.enc_interval_ms==0||t.enc_interval_ms>100)return "encoder_interval";
   const double raw_limit=ground_speed_candidate&&ground_moving&&!post_stop&&
-      t.enc_interval_ms==10?ground_raw_transient_max:bench_measured_max;
+      t.enc_interval_ms==10?(speed020?speed020_raw_max:ground_raw_transient_max):(speed020?speed020_measured_max:bench_measured_max);
   if(!std::isfinite(t.speed)||t.speed<lower||t.speed>=raw_limit)return "raw_speed";
   if(!std::isfinite(v)||v<lower||v>=raw_limit)return "count_speed";
   if(std::abs(t.speed-v)>.005)return "speed_count_mismatch";
   if(!bench_servo_ok(t.servo_deg,allow_steering,wide,servo25,servo30))return "servo_range";
   if(t.pwm<0||(post_stop&&(t.speed<0||v<0)&&t.pwm!=0))return "pwm_or_recoil";
-  const double yaw_limit=ground_moving?(full_tracking_profile&&servo30?ground_full_tracking_hard_yaw_rate_max:ground_moving_yaw_rate_max):bench_yaw_rate_max;
+  const double yaw_limit=ground_moving?(full_tracking_profile&&servo30?(speed020?speed020_yaw_hard:ground_full_tracking_hard_yaw_rate_max):ground_moving_yaw_rate_max):bench_yaw_rate_max;
   if(!std::isfinite(t.gyro_dps)||std::abs(t.gyro_dps*pi/180)>yaw_limit)return "yaw_rate";
   return nullptr;
 }
 inline bool bench_sample_ok(const Telemetry &t,bool post_stop=false,
                             bool allow_steering=false,bool ground_moving=false,
                             bool ground_speed_candidate=false,bool wide=false,bool servo25=false,
-                                         bool servo30=false,bool full_tracking_profile=false) {
-  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving,ground_speed_candidate,wide,servo25,servo30,full_tracking_profile);
+                                         bool servo30=false,bool full_tracking_profile=false,bool speed020=false) {
+  return !bench_sample_violation(t,post_stop,allow_steering,ground_moving,ground_speed_candidate,wide,servo25,servo30,full_tracking_profile,speed020);
 }
 inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
   const auto dt=t.enc_ms-prev.enc_ms;
