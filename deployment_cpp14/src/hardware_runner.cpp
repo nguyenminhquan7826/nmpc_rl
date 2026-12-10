@@ -34,7 +34,7 @@ double seconds(Clock::time_point t) {
 struct Serial {
   int fd = -1;
   bool drive = false, owned = false, stop_confirmed = false, neutral_only = false;
-  bool bench_only=false, bench_allow_steering=false, wide_steering=false, servo25=false, servo30=false, full_speed010=false;
+  bool bench_only=false, bench_allow_steering=false, wide_steering=false, servo25=false, servo30=false, full_speed010=false, speed020=false;
   std::uint32_t sequence = 0;
   std::ofstream *tx = nullptr;
   ~Serial() {
@@ -73,7 +73,7 @@ struct Serial {
              line==command_frame(sequence,"ARM",0,75) ||
              line==command_frame(sequence,"RUN",0,75),
              "Neutral serial gate rejected command");
-    if (bench_only) ensure(bench_wire_ok(line,sequence,bench_allow_steering,wide_steering,servo25,servo30,full_speed010),"Bench serial gate rejected command");
+    if (bench_only) ensure(bench_wire_ok(line,sequence,bench_allow_steering,wide_steering,servo25,servo30,full_speed010,speed020),"Bench serial gate rejected command");
     const bool stop=line==command_frame(sequence,"STOP",0,75);
     const std::string frame=bench_only&&stop?"\r\n"+line:line;
     std::size_t n = 0;
@@ -158,7 +158,7 @@ struct Options {
   bool confirm_raised_bench=false, bench_steps_set=false;
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
-  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false;
+  bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false, ground_vref020=false, confirm_speed020=false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -171,6 +171,12 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--ground-open-racing") {
       o.ground_open_racing=true;continue;
+    }
+    if (a == "--ground-vref020") {
+      o.ground_vref020=true;o.ground_vref010=true;continue;
+    }
+    if (a == "--confirm-speed020-preflight") {
+      o.confirm_speed020=true;continue;
     }
     if (a == "--ground-vref010") {
       o.ground_vref010=true;continue;
@@ -341,6 +347,11 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
+  ensure(!o.ground_vref020 || (o.ground_open_racing && o.duration<=130 &&
+         (o.ground_rehearsal || (o.tracking_ground_test&&o.confirm_speed020))),
+         "0.20m/s requires explicit full route, <=130s, verified firmware and physical preflight confirmation");
+  ensure(!o.confirm_speed020 || (o.tracking_ground_test&&o.ground_vref020),
+         "Speed020 preflight confirmation only applies to physical 0.20m/s trial");
   ensure(!o.ground_open_racing || ((o.tracking_ground_test||o.ground_rehearsal) &&
          o.bench_velocity80 && o.bench_steering && o.ground_steering_20deg && o.ground_servo25 &&
          o.ground_servo30_yaw2x && o.ground_vmin025 && o.ground_vref010 && o.ground_r15_yaw015 &&
@@ -426,7 +437,7 @@ Options options(int argc, char **argv) {
              o.discard_ms <= 10000 && o.start_timeout > 0 &&
              o.start_timeout <= 600,
          "Invalid duration/discard/start-timeout");
-  if(o.ground_open_racing) o.tracking_pty_steps=2600;
+  if(o.ground_open_racing) o.tracking_pty_steps=o.ground_vref020?1500:2600;
   if(o.ground_short_route) o.tracking_pty_steps=o.ground_straight_1m?180:(o.ground_slow_r15||o.ground_slow_r1)?140:100;
   return o;
 }
@@ -473,6 +484,7 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
+                   "Stage30B: --ground-vref020 replaces --ground-vref010 for compact C v020; physical ground requires --confirm-speed020-preflight.\n"
                    "Stage24: --ground-open-racing selects the existing compact C reference at 0.1m/s, full-servo flags, neutral startup, <=220s.\n"
                     "Stage23A: replace R1 flag/reference with --ground-arc-r08-050m and R0.8 reference; startup 0.065m/s, tracking 0.1m/s.\n"
                     "Stage22F: use --ground-vref010 instead of --ground-slow-r1 with Stage22E flags and R1 0.1m/s reference; command cap 0.0999.\n"
@@ -508,6 +520,15 @@ int main(int argc, char **argv) {
              "Reduced floor requires original verified 0.05 m/s settings");
       config.at("state_lower")[0]=.025;
     }
+    if(o.ground_vref020) {
+      ensure(scalar(config,"max_speed")==.15 && config.at("state_upper").size()==6 &&
+             config.at("state_upper")[0]==.15 && config.at("du_lower").size()==2 &&
+             config.at("du_upper").size()==2 && config.at("du_lower")[1]==-.04 &&
+             config.at("du_upper")[1]==.04,
+             "Speed020 requires original Stage24 settings; effective override is logged");
+      config["max_speed"][0]=.24;config["state_upper"][0]=.24;
+      config["du_lower"][1]=-.06;config["du_upper"][1]=.06;
+    }
     auto path = ReferencePath::load_csv(o.reference); // đọc quỹ đạo tham chiếu
     /*
     khởi tạo các thông số actor-critic
@@ -523,7 +544,7 @@ int main(int argc, char **argv) {
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(
         model, config, path, modes.at(o.mode), o.seed,
-        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg, (o.ground_slow_r15||o.ground_slow_r1)?.07:.10,o.ground_servo25,o.ground_servo30_yaw2x);
+        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg, o.ground_vref020?.20:(o.ground_slow_r15||o.ground_slow_r1)?.07:.10,o.ground_servo25,o.ground_servo30_yaw2x);
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");
