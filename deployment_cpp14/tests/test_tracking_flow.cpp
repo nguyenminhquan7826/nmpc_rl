@@ -129,6 +129,28 @@ int main(int argc,char **argv) {
     assert(!bench_command_ok(.0999,servo,true,true,true,true,true));
   }
   assert(!bench_command_ok(.0999,75,true,true,true,false,true));
+  for(int servo:{45,105}) {
+    assert(bench_command_ok(.1999,servo,true,true,true,true,true,true));
+    assert(!bench_command_ok(.2000,servo,true,true,true,true,true,true));
+    assert(!bench_command_ok(.1999,servo,true,true,true,true,true,false));
+    assert(bench_wire_ok(command_frame(7,"RUN",.1999,servo),7,true,true,true,true,true,true));
+    assert(!bench_wire_ok(command_frame(7,"RUN",.1999,servo),7,true,true,true,true,true,false));
+  }
+  assert(!bench_command_ok(.1999,44,true,true,true,true,true,true));
+  assert(ground_speed_windows_ok(.23,.23,true,true));
+  assert(!ground_speed_windows_ok(.24,.23,true,true));
+  assert(!ground_speed_windows_ok(.23,.23,true,false));
+  for(int sign:{-1,1}) {
+    GroundYawPersistence fast;
+    for(unsigned i=1;i<=3;++i) {
+      auto t=tel(i,1000+40*i,0,75);t.enc_interval_ms=10;
+      t.gyro_dps=sign*.46*180/pi;
+      assert(fast.update(t,true,true,true)==(i==3));
+      assert(bench_sample_ok(t,false,true,true,false,true,true,true,true,true));
+    }
+    auto t=tel(4,1160,0,75);t.enc_interval_ms=10;t.gyro_dps=sign*.601*180/pi;
+    assert(!bench_sample_ok(t,false,true,true,false,true,true,true,true,true));
+  }
   for(int sign:{-1,1}) {
     GroundYawPersistence full;
     for(unsigned i=1;i<=3;++i) {
