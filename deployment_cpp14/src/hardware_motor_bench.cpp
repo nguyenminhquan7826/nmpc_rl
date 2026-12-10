@@ -13,6 +13,10 @@
 #include <stdexcept>
 #include <sys/file.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#ifdef __linux__
+#include <sys/sysmacros.h>
+#endif
 #include <termios.h>
 #include <unistd.h>
 
@@ -35,6 +39,9 @@ class Bench {
   std::size_t healthy = 0;
   Odometry odom;
   bool monitor = false, pulse = false, settling = false;
+  bool speed020 = false;
+  double requested_speed = .03;
+  unsigned stable_high_speed = 0;
   std::size_t stationary_samples = 0, pulse_samples = 0;
   double peak_abs_speed = 0, peak_count_speed = 0, peak_window_speed = 0;
   double max_speed_disagreement = 0, sum_speed = 0;
@@ -127,13 +134,23 @@ class Bench {
                 peak_window_speed=std::max(peak_window_speed,std::abs(window_v));
                 max_speed_disagreement=std::max(max_speed_disagreement,std::abs(t.speed-count_v));
               }
+              if(speed020&&(pulse||settling)) {
+                require(t.speed<.24 && count_v<.24 && window_v<.24 &&
+                        t.speed>=-.01 && count_v>=-.01 && window_v>=-.01 &&
+                        std::abs(t.speed-count_v)<=.005 && std::abs(t.gyro_dps*pi/180)<=.1,
+                        "0.20m/s bench speed/count/yaw guard");
+              }
               if (pulse) {
                 ++pulse_samples;sum_speed+=t.speed;count_change+=dc;
-                require(t.speed<.10 && count_v<.10 && window_v<.10 &&
+                require((speed020||(t.speed<.10 && count_v<.10 && window_v<.10)) &&
                         t.speed>=-.01 && count_v>=-.01 && window_v>=-.01,
                         "host speed/direction guard");
                 require(std::abs(t.speed-count_v)<=.005,
                         "encoder speed/count mismatch");
+                if(speed020&&requested_speed==.1999) {
+                  const bool stable=window_v>=.18&&window_v<=.22&&t.speed>=.17&&t.speed<=.23;
+                  stable_high_speed=stable?stable_high_speed+1:0;
+                }
               } else if (!settling) require(stationary,"vehicle not stationary");
               last_tel=Clock::now();
               ++healthy;
@@ -155,7 +172,8 @@ class Bench {
               double speed = 0) {
     if (!shutdown) require(!interrupted, "operator interrupted");
     const auto id = ++seq;
-    require(speed==0 || (pulse && action=="RUN" && speed==.03),
+    require(speed==0 || (pulse && action=="RUN" && speed==requested_speed &&
+            (speed==.03||(speed020&&(speed==.08||speed==.12||speed==.16||speed==.1999)))), 
             "non-bench command refused");
     const auto frame = command_frame(id, action, speed, 75);
     confirmed = false;
@@ -175,7 +193,17 @@ class Bench {
     require(healthy > before, "no fresh telemetry during observation");
   }
 public:
+  explicit Bench(bool high=false):speed020(high) {}
   void open(const std::string &device) {
+    if(speed020) {
+#ifdef __linux__
+      struct stat st{};
+      require(device=="/dev/ttyACM0"&&::lstat(device.c_str(),&st)==0&&S_ISCHR(st.st_mode)&&
+              major(st.st_rdev)==166&&minor(st.st_rdev)==0,"speed020 requires physical /dev/ttyACM0");
+#else
+      throw std::runtime_error("speed020 requires Linux physical UART");
+#endif
+    }
     fd = ::open(device.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
     require(fd >= 0, "cannot open serial");
     require(::flock(fd, LOCK_EX | LOCK_NB) == 0, "serial already owned");
@@ -220,8 +248,29 @@ public:
     require(stationary_samples>=3,"insufficient stationary telemetry");
     const auto arm=command("ARM");
     require(arm.armed&&arm.reason==0&&arm.last_seq==arm.seq,"ARM rejected");
-    std::cout<<"sample,enc_ms,total_ticks,delta_ticks,interval_ms,tel_mps,count_mps,window_mps,pwm,phase\n"
-             <<"request_mps=0.03\nhost_guard_mps=0.10\n";
+    std::cout<<"sample,enc_ms,total_ticks,delta_ticks,interval_ms,tel_mps,count_mps,window_mps,pwm,phase\n";
+    if(speed020) {
+      std::cout<<"host_guard_mps=0.24\n";
+      pulse=true;
+      for(double target:{.03,.08,.12,.16,.1999}) {
+        requested_speed=target;
+        stable_high_speed=0;
+        std::cout<<"request_mps="<<target<<'\n';
+        const auto deadline=Clock::now()+Ms(target==.1999?800:500);
+        do {
+          const auto a=command("RUN",false,target);
+          require(a.armed&&a.reason==0&&a.last_seq==a.seq,"speed020 RUN rejected");
+          const auto next=std::min(deadline,Clock::now()+Ms(60));
+          while(Clock::now()<next)pump(next,0,nullptr);
+        } while(Clock::now()+Ms(100)<deadline);
+        while(Clock::now()<deadline)pump(deadline,0,nullptr);
+      }
+      const bool stable=stable_high_speed>=3;
+      pulse=false;stop();
+      require(stable&&count_change>0,"speed020 did not settle in target speed band");
+      return;
+    }
+    std::cout<<"request_mps=0.03\nhost_guard_mps=0.10\n";
     pulse=true;
     const auto deadline=Clock::now()+Ms(400);
     // Do not issue another positive command near the end of the pulse.
@@ -261,6 +310,7 @@ public:
              <<"\npulse_encoder_distance_m="<<count_change*metres_per_count
              <<"\nmean_pulse_tel_speed_mps="<<(pulse_samples?sum_speed/pulse_samples:0)
              <<"\npeak_tel_wheel_rpm="<<peak_abs_speed*60/(pi*.065)
+             <<"\nspeed020_stable_samples="<<stable_high_speed
              <<"\noverspeed_latch_not_required=1\n";
   }
   ~Bench() {
@@ -276,24 +326,26 @@ public:
 
 int main(int argc,char **argv) {
   std::string device="/dev/ttyACM0";
-  bool confirmed=false;
+  bool confirmed=false,speed020=false;
   for(int i=1;i<argc;++i) {
     const std::string arg=argv[i];
     if(arg=="--device" && i+1<argc) device=argv[++i];
     else if(arg=="--confirm-wheels-raised-and-cutoff-ready") confirmed=true;
+    else if(arg=="--speed020") speed020=true;
     else if(arg=="--help") {
       std::cout<<"hardware_motor_bench --confirm-wheels-raised-and-cutoff-ready [--device /dev/ttyACM0]\n"
                 "Secure raised wheels, disconnect servo power, keep physical motor cutoff within reach.\n"
-                "Use verified STM32 speed-guard firmware. Fixed 0.03 m/s short pulse, no floor driving.\n";
+                "Use verified STM32 speed-guard firmware. Fixed 0.03 m/s short pulse, no floor driving.\n"
+                "Optional --speed020: verified experimental-speed020 firmware, raised wheels ONLY, ramp to 0.1999m/s and STOP.\n";
       return 0;
     } else {std::cerr<<"Unknown/incomplete argument\n";return 1;}
   }
   if(!confirmed) {std::cerr<<"Explicit --confirm-wheels-raised-and-cutoff-ready required\n";return 1;}
   std::signal(SIGINT,on_signal);std::signal(SIGTERM,on_signal);
-  Bench bench;
+  Bench bench(speed020);
   try {
     bench.open(device);bench.run();bench.confirm_stationary();bench.report();
-    std::cout<<"result=PASS_LOW_SPEED_BENCH\n";return 0;
+    std::cout<<(speed020?"result=PASS_SPEED020_BENCH\n":"result=PASS_LOW_SPEED_BENCH\n");return 0;
   } catch(const std::exception &e) {
     std::cerr<<"failure="<<e.what()<<'\n';
     try {bench.stop();} catch(const std::exception &err) {
