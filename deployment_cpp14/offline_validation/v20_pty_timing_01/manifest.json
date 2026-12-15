@@ -1,0 +1,12 @@
+{
+  "scope": "PTY only; synthetic kinematic feedback, not physical motor or PID",
+  "checkpoint_sha256": "d1c942487bbbf1a36a5694093f821ea348acf3330d0892c1d46fec972dea2fa3",
+  "seed": 0,
+  "steps": 48,
+  "input_hashes": {
+    "initial.model": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+    "hardware.settings": "059e7e2fc202163fea4f389a2eed55370279922250aa75752b7d53cbd243b2c2",
+    "reference.csv": "b90fd4cfb4abdbc6ab6617899f77564e36e86d8d83d99f7694a4a99c3ef16a1e"
+  },
+  "binary_sha256": "1aa1ce9b24fc12114d940134262ccfc78149a374094293bda31eb70c645ec192"
+}

@@ -1,0 +1,16 @@
+test_only=1
+reason=completed
+startup_runs=10
+tracking_runs=48
+tracking_transitions=48
+tracking_intermediate_samples=48
+tracking_missed_slots=0
+tracking_max_slot_late_ms=0.388684
+tracking_max_proposal_ms=1.93804
+tracking_max_compute_ms=8.85027
+tracking_phase_trim_sum_ms=0.083879
+tracking_phase_trim_max_ms=0.489475
+actor_updates=1
+critic_updates=48
+stop_ack=1
+stationary_confirmed=1

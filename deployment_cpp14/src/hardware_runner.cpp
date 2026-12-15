@@ -3,6 +3,7 @@
 #include "tracking_slots.hpp"
 #include "tracking_bench_guard.hpp"
 #include "velocity_shadow.hpp"
+#define NMPC_CANONICAL_SPEED020_ESTIMATOR 1
 #ifdef __linux__
 #include <sys/sysmacros.h>
 #endif
@@ -159,6 +160,7 @@ struct Options {
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
   bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false, ground_vref020=false, confirm_speed020=false;
+  bool confirm_adaptive_ground = false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -169,6 +171,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--confirm-adaptive-ground") {
+      o.confirm_adaptive_ground=true;continue;
+    }
     if (a == "--ground-open-racing") {
       o.ground_open_racing=true;continue;
     }
@@ -350,6 +355,16 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_vref020 || (o.ground_open_racing && o.duration<=130 &&
          (o.ground_rehearsal || (o.tracking_ground_test&&o.confirm_speed020))),
          "0.20m/s requires explicit full route, <=130s, verified firmware and physical preflight confirmation");
+  ensure(!o.confirm_adaptive_ground || (
+         o.tracking_ground_test && o.confirm_ground &&
+         o.ground_open_racing && o.ground_vref020 &&
+         o.confirm_speed020 && !o.drive &&
+         !o.tracking_raised_bench &&
+         !o.tracking_pty_test && !o.ground_rehearsal &&
+         (o.mode=="actor_adapt" ||
+          o.mode=="critic_adapt" ||
+          o.mode=="full_adapt")),
+         "Adaptive ground requires confirmed speed020 Open Racing profile");
   ensure(!o.confirm_speed020 || (o.tracking_ground_test&&o.ground_vref020),
          "Speed020 preflight confirmation only applies to physical 0.20m/s trial");
   ensure(!o.ground_open_racing || ((o.tracking_ground_test||o.ground_rehearsal) &&
@@ -397,12 +412,12 @@ Options options(int argc, char **argv) {
   if(o.tracking_raised_bench||o.tracking_ground_test)
     ensure(!o.tracking_pty_test&&!o.tracking_neutral_preflight&&!o.tracking_neutral_hil&&
            !o.tracking_bench_rehearsal&&!o.drive&&!o.keyboard&&!o.tracking_pty_steps_set&&
-           o.mode=="fixed"&&o.x&&o.y&&o.yaw&&(o.bench_steps_set||o.ground_short_route||o.ground_open_racing)&&o.tracking_pty_steps<=10&&
+           (o.mode=="fixed" || o.confirm_adaptive_ground)&&o.x&&o.y&&o.yaw&&(o.bench_steps_set||o.ground_short_route||o.ground_open_racing)&&o.tracking_pty_steps<=10&&
            o.duration<=(o.ground_open_racing?220:o.ground_straight_1m?22:o.ground_short_route?15:10)&&o.device=="/dev/ttyACM0"&&o.input.empty()&&
            !o.model.empty()&&!o.settings.empty()&&!o.reference.empty()&&!o.output.empty(),
            "Raised bench requires fixed mode, explicit pose/inputs, /dev/ttyACM0, 1-10 bench steps and <=10s; no other transport");
   ensure(!o.tracking_bench_rehearsal ||
-         (o.tracking_pty_test && o.mode=="fixed" && o.x && o.y && o.yaw &&
+         (o.tracking_pty_test && (o.mode=="fixed" || (o.ground_rehearsal && o.ground_open_racing && o.ground_vref020)) && o.x && o.y && o.yaw &&
           o.tracking_pty_steps<=10 && o.duration<=(o.ground_open_racing?220:o.ground_straight_1m?22:(o.ground_slow_r15||o.ground_slow_r1)?15:10)),
          "Bench rehearsal requires PTY, fixed mode, explicit pose, <=10 steps and <=10s");
   ensure(!(o.tracking_pty_test && o.tracking_neutral_preflight),
@@ -527,7 +542,12 @@ int main(int argc, char **argv) {
              config.at("du_upper")[1]==.04,
              "Speed020 requires original Stage24 settings; effective override is logged");
       config["max_speed"][0]=.24;config["state_upper"][0]=.24;
-      config["du_lower"][1]=-.06;config["du_upper"][1]=.06;
+      config["input_lower"][0] = -4.0;
+      config["input_upper"][0] =  4.0;
+      config["du_lower"][0] = -0.4;
+      config["du_upper"][0] =  0.4;
+      config["du_lower"][1] = -0.12;
+      config["du_upper"][1] =  0.12;
     }
     auto path = ReferencePath::load_csv(o.reference); // đọc quỹ đạo tham chiếu
     /*
@@ -544,7 +564,13 @@ int main(int argc, char **argv) {
            "Tracking-only profile is shadow/replay only; START/STOP not validated");
     HardwareSession session(
         model, config, path, modes.at(o.mode), o.seed,
-        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg, o.ground_vref020?.20:(o.ground_slow_r15||o.ground_slow_r1)?.07:.10,o.ground_servo25,o.ground_servo30_yaw2x);
+        o.tracking_raised_bench || o.tracking_ground_test || o.tracking_bench_rehearsal, o.bench_steering, o.ground_steering_20deg, o.ground_vref020?.20:(o.ground_slow_r15||o.ground_slow_r1)?.07:.10,o.ground_servo25,o.ground_servo30_yaw2x,
+        ((o.ground_rehearsal && o.tracking_bench_rehearsal &&
+        o.tracking_pty_test && o.ground_open_racing &&
+        o.ground_vref020 && !o.tracking_ground_test &&
+        !o.tracking_raised_bench && !o.drive &&
+        o.device.compare(0,9,"/dev/pts/")==0) ||
+        o.confirm_adaptive_ground));
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");

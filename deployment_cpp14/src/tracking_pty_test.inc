@@ -206,7 +206,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(!interrupted,"Interrupted before synchronization");
   }
   TrackingFlow flow(session,tracking_floor,raw_ceiling,operator_gate,use_v80,startup_target,startup_speed,speed020?.03:.01);
+  #ifdef NMPC_CANONICAL_SPEED020_ESTIMATOR
+  velocity_shadow::VelocityShadow estimator(speed020);
+#else
   velocity_shadow::VelocityShadow estimator;
+#endif
   std::ofstream velocity_log;
   if(use_v80) {
     velocity_log.open(o.output+"/tracking_velocity.csv");
@@ -1067,7 +1071,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     rx_timing_written=bool(timing_log);
   }
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
-  summary<<"test_only=1\nstate_source="<<source
+  summary<<"test_only=1\nmode="<<o.mode
+         <<"\nadaptive_ground="<<o.confirm_adaptive_ground
+         <<"\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
          <<"\nlogged_transitions="<<logged_transitions
          <<"\nrequested_tracking_steps="<<o.tracking_pty_steps

@@ -13,7 +13,7 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
                                  unsigned seed, bool bench_command_constraint,
-                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30)
+                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30, bool adaptive_pty_rehearsal)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
       bench_speed_limit_(bench_speed_limit),
       bench_command_constraint_(bench_command_constraint),
@@ -38,7 +38,7 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   const double vx_min = config_.at("state_lower")[0];
   tracking_retry_ = vx_min > 0;
   ensure(!bench_command_constraint_ ||
-             (mode == Mode::Fixed && tracking_retry_),
+             ((mode == Mode::Fixed || adaptive_pty_rehearsal) && tracking_retry_),
          "Bench command constraint requires fixed tracking");
   ensure(!bench_allow_steering_ || bench_command_constraint_,
          "Steering bench requires bounded fixed tracking");

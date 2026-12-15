@@ -1,0 +1,21 @@
+{
+  "source": "hardware_inputs_stage34/Original_V20.model",
+  "source_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "model_sha256": "11bbac166a9a17fdb96402836dc21ad9d3570e59b2bb0d28d7a7e2366f1aa028",
+  "actor_lr": 0.0005,
+  "critic_lr_base": 2500.0,
+  "critic_rates": [
+    1250.0,
+    1250.0,
+    250.0,
+    125.0,
+    10000.0,
+    10000.0
+  ],
+  "gamma": 0.94,
+  "initial_sigma": 0.1,
+  "changed_fields": [
+    "critic_rates"
+  ],
+  "scope": "Model generation only; not hardware validation"
+}

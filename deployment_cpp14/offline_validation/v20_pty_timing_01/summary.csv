@@ -1,0 +1,5 @@
+mode,exit_code,pass,test_only,reason,startup_runs,tracking_runs,tracking_transitions,tracking_intermediate_samples,tracking_missed_slots,tracking_max_slot_late_ms,tracking_max_proposal_ms,tracking_max_compute_ms,tracking_phase_trim_sum_ms,tracking_phase_trim_max_ms,actor_updates,critic_updates,stop_ack,stationary_confirmed
+fixed,0,1,1,completed,10,48,48,48,0,0.356778,1.30042,1.43653,-0.245237,0.465677,0,0,1,1
+actor_adapt,0,1,1,completed,10,48,48,48,0,0.330314,1.94071,8.78525,0.314115,0.413973,1,0,1,1
+critic_adapt,0,1,1,completed,10,48,48,48,0,0.339646,1.3392,2.72311,0.00268,0.441788,0,48,1,1
+full_adapt,0,1,1,completed,10,48,48,48,0,0.388684,1.93804,8.85027,0.083879,0.489475,1,48,1,1

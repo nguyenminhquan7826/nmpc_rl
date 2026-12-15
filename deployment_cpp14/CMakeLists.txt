@@ -105,6 +105,18 @@ if(BUILD_FIXED_NMPC)
   target_link_libraries(reference_path PUBLIC casadi::casadi)
   add_executable(route_controller src/route_controller.cpp)
   target_link_libraries(route_controller PRIVATE fixed_nmpc online_ac reference_path)
+  add_executable(route_controller_calibration src/route_controller_calibration.cpp)
+  target_link_libraries(route_controller_calibration PRIVATE fixed_nmpc online_ac reference_path)
+  add_executable(route_controller_calibration_observer src/route_controller_calibration_observer.cpp)
+  target_link_libraries(route_controller_calibration_observer PRIVATE fixed_nmpc online_ac reference_path)
+  add_executable(route_controller_calibration_mismatch src/route_controller_calibration_mismatch.cpp)
+  target_link_libraries(route_controller_calibration_mismatch PRIVATE fixed_nmpc online_ac reference_path)
+  add_executable(route_controller_calibration_parity src/route_controller_calibration_parity.cpp)
+  target_link_libraries(route_controller_calibration_parity PRIVATE fixed_nmpc online_ac reference_path hardware_control)
+  add_executable(route_controller_calibration_combined_parity src/route_controller_calibration_combined_parity.cpp)
+  target_link_libraries(route_controller_calibration_combined_parity PRIVATE fixed_nmpc online_ac reference_path hardware_control)
+  add_executable(route_controller_calibration_noise_parity src/route_controller_calibration_noise_parity.cpp)
+  target_link_libraries(route_controller_calibration_noise_parity PRIVATE fixed_nmpc online_ac reference_path hardware_control)
 endif()
 
 # Optional host/Pi PTY regression checks; receiver runtime remains Python-free.
@@ -172,6 +184,14 @@ if(BUILD_FIXED_NMPC)
   add_executable(hardware_runner src/hardware_runner.cpp)
   target_link_libraries(hardware_runner PRIVATE hardware_session)
   target_compile_options(hardware_runner PRIVATE -Wall -Wextra -Wpedantic)
+  add_executable(test_velocity_estimator tests/test_velocity_estimator.cpp)
+  target_link_libraries(test_velocity_estimator PRIVATE telemetry)
+  target_compile_options(test_velocity_estimator PRIVATE -UNDEBUG)
+  add_test(NAME velocity_estimator_contract COMMAND test_velocity_estimator)
+
+
+
+
   add_executable(test_hardware_session tests/test_hardware_session.cpp)
   target_link_libraries(test_hardware_session PRIVATE hardware_session)
   target_compile_options(test_hardware_session PRIVATE -UNDEBUG)

@@ -20,3 +20,10 @@ env/
 
 # Native out-of-source CMake build
 /build/
+
+# RL-NMPC generated experiment outputs
+/deployment_cpp14/hardware_runs/
+/deployment_cpp14/build/
+/deployment_cpp14/offline_validation/**/*.tar.gz
+/deployment_cpp14/offline_validation/**/*.zip
+/deployment_cpp14/offline_validation/stage[0-9]*_20[0-9]*
