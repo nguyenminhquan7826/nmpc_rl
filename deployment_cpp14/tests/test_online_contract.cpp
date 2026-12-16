@@ -95,5 +95,32 @@ int main(int argc, char **argv) {
     threw = true;
   }
   assert(threw && actor.tensors() == prior);
+  // Mode-specific pretrained initialization contract. Actor output bounds
+  // need not contain unrelated fixed Q/R. Wrong-mode use must fail closed.
+  if (argc == 1) {
+    for (int mode = 1; mode <= 3; ++mode) {
+      auto tm = m;
+      tm["transfer_init"] = {static_cast<double>(mode)};
+      if (mode == 1 || mode == 3) tm["fixed_q"][0] = 20.;
+      if (mode == 2 || mode == 3) tm["critic_p"] = std::vector<double>(6, 2.);
+      OnlineController tc(tm, static_cast<Mode>(mode), 5);
+      auto proposal = tc.propose(obs, eps);
+      assert(proposal.p == tm.at("critic_p"));
+      if (mode == 2) {
+        assert(proposal.q == tm.at("fixed_q") && proposal.r == tm.at("fixed_r"));
+      } else {
+        assert(proposal.q == section(proposal.actor.weights, 0, 6));
+        assert(proposal.r == section(proposal.actor.weights, 6, 2));
+      }
+      tc.observe(e, en, -.1, true, false);
+      assert(tc.actor_updates() == (mode == 2 ? 0 : 1));
+      assert(tc.critic_updates() == (mode == 1 ? 0 : 1));
+      if (mode == 1) assert(tc.model().at("critic_p") == tm.at("critic_p"));
+      bool rejected = false;
+      try { OnlineController wrong(tm, Mode::Fixed, 0); }
+      catch (const std::exception &) { rejected = true; }
+      assert(rejected);
+    }
+  }
   std::cout << "Online lifecycle, RNG rollback, candidate atomicity and terminal guards PASS\n";
 }
