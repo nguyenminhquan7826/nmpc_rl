@@ -20,7 +20,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool r15_yaw015=o.ground_r15_yaw015;
   const bool speed020=o.ground_vref020;
   const double reference_speed=speed020?.20:slow?.065:.10;
-  const double state_ceiling=speed020?.24:.15;
+  const double state_ceiling=speed020?(o.ground_vx_upper030?.30:.24):.15;
+  const double mapping_ceiling=speed020?.24:.15;
   const double raw_ceiling=speed020?speed020_firmware_ceiling:.15;
   const double active_limit=full_route?(speed020?120.:205.):o.ground_straight_1m?14.0:slow?12.0:short_route?8.0:2.5;
   const bool bench=o.tracking_raised_bench||o.tracking_ground_test;
@@ -125,7 +126,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(bench)ensure(integer(config,"N",1,200)==10&&scalar(config,"solve_budget_ms")==60&&
       scalar(config,"ack_timeout_ms")==100&&scalar(config,"state_timeout_ms")==120,
       "Raised bench requires verified N=10 and timing profile");
-  ensure(scalar(config,"max_speed")==state_ceiling &&
+  ensure(scalar(config,"max_speed")==mapping_ceiling &&
          config.at("state_lower").at(0)==tracking_floor &&
          config.at("state_upper").at(0)==state_ceiling &&
          std::abs(session.period()-.08)<1e-9,
@@ -1102,7 +1103,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_vmin025="<<o.ground_vmin025
          <<"\nground_vref010="<<(full_speed010&&!speed020)
          <<"\nground_vref020="<<speed020
+         <<"\ntracking_prediction_vx030="<<o.ground_vx_upper030
          <<"\ntracking_state_upper_mps="<<state_ceiling
+         <<"\ntracking_mapping_speed_upper_mps="<<mapping_ceiling
          <<"\ntracking_steering_increment_rad="<<config.at("du_upper").at(1)
          <<"\nground_measured_limit_mps="<<(speed020?speed020_measured_max:bench_measured_max)
          <<"\ntracking_speed_floor_mps="<<tracking_floor
