@@ -75,7 +75,12 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   hardware_command(0, drag_, 0, ts_, drag_, limits_);
   field(c, "task_q", 6);
   field(c, "task_r", 2);
-  ensure(scalar(c, "feature_length") > 0, "Invalid feature length");
+  if (m.count("transfer_init")) {
+    const int transfer = integer(m, "transfer_init", 1, 3);
+    if (transfer == 1 || transfer == 3)
+      config_["feature_length"] = {scalar(m, "train_length")};
+  }
+  ensure(scalar(config_, "feature_length") > 0, "Invalid feature length");
   for (const auto &k : {"task_q", "task_r"})
     for (double v : c.at(k))
       ensure(v > 0, "Invalid task weights");
