@@ -161,6 +161,7 @@ struct Options {
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
   bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false, ground_vref020=false, confirm_speed020=false;
   bool confirm_adaptive_ground = false;
+  bool ground_vx_upper030 = false;
   unsigned tracking_pty_steps = 2;
   bool tracking_pty_steps_set = false;
   double x0 = 0, y0 = 0, yaw0 = 0, duration = 60, discard_ms = 1000;
@@ -176,6 +177,9 @@ Options options(int argc, char **argv) {
     }
     if (a == "--ground-open-racing") {
       o.ground_open_racing=true;continue;
+    }
+    if (a == "--ground-vx-upper030") {
+      o.ground_vx_upper030=true;continue;
     }
     if (a == "--ground-vref020") {
       o.ground_vref020=true;o.ground_vref010=true;continue;
@@ -355,6 +359,10 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_vref020 || (o.ground_open_racing && o.duration<=130 &&
          (o.ground_rehearsal || (o.tracking_ground_test&&o.confirm_speed020))),
          "0.20m/s requires explicit full route, <=130s, verified firmware and physical preflight confirmation");
+  ensure(!o.ground_vx_upper030 || (o.ground_vref020 && o.ground_vmin025 &&
+         o.ground_open_racing && !o.drive &&
+         (o.tracking_ground_test || (o.tracking_pty_test && o.ground_rehearsal))),
+         "Prediction vx upper 0.30 requires bounded speed020 ground or PTY profile");
   ensure(!o.confirm_adaptive_ground || (
          o.tracking_ground_test && o.confirm_ground &&
          o.ground_open_racing && o.ground_vref020 &&
@@ -499,7 +507,8 @@ int main(int argc, char **argv) {
                    "First ground test: --tracking-ground-test --confirm-clear-ground-cutoff-ready --bench-steering --bench-velocity80 --tracking-bench-steps 1-10. Fixed mode, straight reference, actual aligned start, /dev/ttyACM0 only.\n"
                    "Short ground route: add --ground-short-route instead of step count; exact 0.50m straight route, <=15s total.\n"
                    "Stage20D: add --ground-steering-20deg to Stage20B; servo 52-98, all other guards unchanged.\n"
-                   "Stage30B: --ground-vref020 replaces --ground-vref010 for compact C v020; physical ground requires --confirm-speed020-preflight.\n"
+                   "Stage39: --ground-vx-upper030 selects prediction vx upper 0.30 only; measured guards and command cap unchanged.\n"
+                    "Stage30B: --ground-vref020 replaces --ground-vref010 for compact C v020; physical ground requires --confirm-speed020-preflight.\n"
                    "Stage24: --ground-open-racing selects the existing compact C reference at 0.1m/s, full-servo flags, neutral startup, <=220s.\n"
                     "Stage23A: replace R1 flag/reference with --ground-arc-r08-050m and R0.8 reference; startup 0.065m/s, tracking 0.1m/s.\n"
                     "Stage22F: use --ground-vref010 instead of --ground-slow-r1 with Stage22E flags and R1 0.1m/s reference; command cap 0.0999.\n"
@@ -541,7 +550,8 @@ int main(int argc, char **argv) {
              config.at("du_upper").size()==2 && config.at("du_lower")[1]==-.04 &&
              config.at("du_upper")[1]==.04,
              "Speed020 requires original Stage24 settings; effective override is logged");
-      config["max_speed"][0]=.24;config["state_upper"][0]=.24;
+      config["max_speed"][0]=.24; // actuator mapping / measured domain unchanged
+      config["state_upper"][0]=o.ground_vx_upper030?.30:.24;
       config["input_lower"][0] = -4.0;
       config["input_upper"][0] =  4.0;
       config["du_lower"][0] = -0.4;
