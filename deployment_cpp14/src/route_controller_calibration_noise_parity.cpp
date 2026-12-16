@@ -102,6 +102,11 @@ int main(int argc, char **argv) {
     double cad_end = path.end();
     path.append_tail(scalar(config, "tail_length"));
     double feature_length = scalar(config, "feature_length");
+    if (model.count("transfer_init")) {
+      const int transfer = integer(model, "transfer_init", 1, 3);
+      if (transfer == 1 || transfer == 3)
+        feature_length = scalar(model, "train_length");
+    }
     ensure(feature_length > 0, "Invalid feature length");
     double solver_penalty = scalar(config, "solver_penalty"),
            failure_penalty = scalar(config, "failure_penalty");
