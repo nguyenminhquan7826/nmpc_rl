@@ -57,9 +57,14 @@ void validate_model(const Numbers &m) {
   positive(q);
   positive(r);
   positive(qf);
-  for (int i = 0; i < 8; ++i) {
-    double v = i < 6 ? q[i] : r[i - 6];
-    ensure(v > lo[i] && v < hi[i], "Nominal Q/R must be interior");
+  // A transferred Actor retains its TRAIN output map. Fixed Q/R are independent
+  // of that map and must not be recentered or forced inside its bounds.
+  const int transfer = m.count("transfer_init") ? integer(m, "transfer_init", 1, 3) : 0;
+  if (transfer != 1 && transfer != 3) {
+    for (int i = 0; i < 8; ++i) {
+      double v = i < 6 ? q[i] : r[i - 6];
+      ensure(v > lo[i] && v < hi[i], "Nominal Q/R must be interior");
+    }
   }
   for (int i = 0; i < 6; ++i)
     ensure(qf[i] >= pl[i] && qf[i] <= pu[i], "Fixed Qf outside P bounds");
