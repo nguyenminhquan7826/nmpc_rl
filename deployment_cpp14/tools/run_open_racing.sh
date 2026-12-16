@@ -9,6 +9,13 @@ MODEL="${2:-hardware_inputs_stage34/Original_V20.model}"
 OUT="${3:-hardware_runs/open_racing_${MODE}_$(date +%Y%m%d_%H%M%S)}"
 
 ADAPTIVE=()
+PROFILE="${4:-vx024}"
+PREDICTION=()
+case "$PROFILE" in
+    vx024) VX_UPPER=0.24 ;;
+    vx030) VX_UPPER=0.30; PREDICTION+=(--ground-vx-upper030) ;;
+    *) echo "Supported prediction profiles: vx024, vx030"; exit 1 ;;
+esac
 
 case "$MODE" in
     fixed)
@@ -39,6 +46,8 @@ echo "Model: $MODEL"
 echo "Output: $OUT"
 echo "Reference speed: 0.2 m/s"
 echo "NMPC constraints: x2"
+echo "Prediction vx upper: $VX_UPPER m/s"
+echo "Measured window guard: 0.24 m/s; raw guard: 0.25 m/s"
 echo "Velocity estimator: Stage36"
 echo "======================================"
 
@@ -63,6 +72,7 @@ RC=0
  --confirm-clear-ground-cutoff-ready \
  --confirm-speed020-preflight \
  "${ADAPTIVE[@]}" \
+ "${PREDICTION[@]}" \
  --bench-velocity80 \
  --bench-steering \
  --ground-open-racing \
