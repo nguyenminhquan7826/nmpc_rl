@@ -13,12 +13,12 @@ from pathlib import Path
 Q = [12, 3, 120, 6, 153.75, 152.5]
 # Input increment order: acceleration, steering
 R = [15, 100]
-Qf = [24, 6, 240, 12, 207.5, 207.5]
+Qf = [24, 6, 240, 12, 400, 500]
 
 ACTOR_LR = 0.0001
 ACTOR_FACTORS = [1, 1, 0.5, 0.5, 2, 2, 0.5, 0.5]
-CRITIC_LR_BASE = 50000
-CRITIC_FACTORS = [0.5, 0.5, 0.1, 0.05, 4, 4]
+CRITIC_LR_BASE = 150000
+CRITIC_FACTORS = [0.5, 0.5, 0.1, 0.075, 15, 15]
 GAMMA = 0.98
 # =============================================
 

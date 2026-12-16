@@ -1,0 +1,72 @@
+{
+  "source_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "model_sha256": "7af19aa529934f9485610c0be96773a493eae52cce2e49315a7c598a816f6636",
+  "Q": [
+    12.0,
+    3.0,
+    120.0,
+    6.0,
+    153.75,
+    152.5
+  ],
+  "R": [
+    15.0,
+    100.0
+  ],
+  "Qf": [
+    24.0,
+    6.0,
+    240.0,
+    12.0,
+    307.5,
+    307.5
+  ],
+  "actor_nominal_qr": [
+    12.0,
+    2.999999999999999,
+    120.0,
+    6.000000000000002,
+    153.75,
+    152.50000000000003,
+    15.0,
+    100.0
+  ],
+  "actor_lr": 0.0001,
+  "actor_factors": [
+    1.0,
+    1.0,
+    0.5,
+    0.5,
+    2.0,
+    2.0,
+    0.5,
+    0.5
+  ],
+  "critic_lr_base": 100000.0,
+  "critic_factors": [
+    0.5,
+    0.5,
+    0.1,
+    0.075,
+    6.0,
+    6.0
+  ],
+  "critic_rates": [
+    50000.0,
+    50000.0,
+    10000.0,
+    7500.0,
+    600000.0,
+    600000.0
+  ],
+  "gamma": 0.98,
+  "changed_fields": [
+    "actor_lr",
+    "critic_p",
+    "critic_rates",
+    "fixed_qf",
+    "gamma"
+  ],
+  "scope": "Model generation only; not PTY or ground validation",
+  "source": "/home/pi/Documents/nmpc_rl/deployment_cpp14/hardware_inputs_stage34/Original_V20.model"
+}
