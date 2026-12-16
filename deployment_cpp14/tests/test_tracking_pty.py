@@ -195,6 +195,14 @@ class TrackingPTY(unittest.TestCase):
       steering=True,ground=True,wide=True,yaw015=True,
       servo25=True,servo30=True,vmin025=True,vref010=True,
       full_route=True,vref020=True,mode=mode,stage31=True)
+ @unittest.skipUnless(os.environ.get('STAGE31_OUT'),'Explicit Stage39 only')
+ def test_stage39_open_racing_vx030(self):
+  for mode in ('fixed','full_adapt'):
+   with self.subTest(mode=mode):
+    self.free_running(False,rehearsal=True,velocity80=True,
+      steering=True,ground=True,wide=True,yaw015=True,
+      servo25=True,servo30=True,vmin025=True,vref010=True,
+      full_route=True,vref020=True,mode=mode,stage31=True,vx030=True)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -211,7 +219,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False,full_route=False,vref020=False,mode='fixed',stage31=False):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False,full_route=False,vref020=False,mode='fixed',stage31=False,vx030=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   ref_speed=.065 if slow else .1
@@ -224,6 +232,8 @@ class TrackingPTY(unittest.TestCase):
     inputs=root/'hardware_inputs_v20_timing'
     (p/'model').write_bytes((inputs/'initial.model').read_bytes())
     settings.write_bytes((inputs/'hardware_sign_corrected.settings').read_bytes())
+    if vx030:
+     (p/'model').write_bytes((root/'hardware_inputs_stage34/Original_V20.model').read_bytes())
    if full_route:
     source=Path(__file__).resolve().parents[1]/'offline_validation/compact_v20_v010_20261205_141838/references/C_open_racing_v010.csv'
     if vref020:source=source.with_name('C_open_racing_v020.csv')
@@ -258,6 +268,7 @@ class TrackingPTY(unittest.TestCase):
    if vmin025:transport.append('--ground-vmin025')
    if vref020:transport.append('--ground-vref020')
    elif vref010:transport.append('--ground-vref010')
+   if vx030:transport.append('--ground-vx-upper030')
    if curve_startup:transport.append('--ground-curve-startup')
    if slow:transport.append('--ground-slow-r1' if arc_radius==1. else '--ground-slow-r15')
    if yaw015:transport.append('--ground-arc-yaw015' if arc_radius in (1.,.8) else '--ground-r15-yaw015')
@@ -436,6 +447,16 @@ class TrackingPTY(unittest.TestCase):
      self.assertLessEqual(float(summary['full_route_peak_corridor_cte_m']),.05)
      steps=int(summary['tracking_transitions'])
      self.assertEqual(summary['ground_vref020'],str(int(vref020)))
+     if vx030:
+      self.assertEqual(summary['tracking_prediction_vx030'],'1')
+      self.assertAlmostEqual(float(summary['tracking_state_upper_mps']),.30)
+      self.assertAlmostEqual(float(summary['tracking_mapping_speed_upper_mps']),.24)
+      self.assertAlmostEqual(float(summary['ground_measured_limit_mps']),.24)
+      self.assertAlmostEqual(float(summary['ground_raw_transient_limit_mps']),.25)
+      self.assertAlmostEqual(float(summary['ground_command_cap_mps']),.1999)
+      settings_fields={line.split()[0]:line.split()[2:] for line in (p/'out/effective_settings.txt').read_text().splitlines()[1:]}
+      self.assertAlmostEqual(float(settings_fields['state_upper'][0]),.30)
+      self.assertAlmostEqual(float(settings_fields['max_speed'][0]),.24)
      self.assertGreater(steps,800 if vref020 else 1600)
      self.assertLess(steps,1500 if vref020 else 2600)
     if short_route:
