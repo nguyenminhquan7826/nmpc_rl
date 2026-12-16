@@ -1,0 +1,172 @@
+{
+  "scope": "Pretrained initialization only; no rollout or hardware validation",
+  "baseline": "T02.model",
+  "checkpoint": "../results_v11_best/checkpoint_best_frozen.npz",
+  "checkpoint_git_blob": "f6f5ebe70555a5f7cb6f673653afe47670e66876",
+  "actor_episode_1based": 676,
+  "actor_training_final_episode": 700,
+  "actor_final_checkpoint_available": false,
+  "P_source": "../results_v11_best/training_history.csv",
+  "P_source_git_blob": "b11fbe319292c74a2231f8fa9353cb28f3eae24d",
+  "P_episode_1based": 700,
+  "P_final": [
+    359.9235355769927,
+    89.9966027030743,
+    749.8250778554498,
+    179.7799259564807,
+    7718.55289469119,
+    6956.328240798711
+  ],
+  "checkpoint_P_not_used": [
+    359.9197342298196,
+    89.99639852480163,
+    749.82451321159,
+    179.75855895036668,
+    7711.381054252303,
+    6959.769310063045
+  ],
+  "training_actor_bounds": {
+    "lower": [
+      6,
+      1.5,
+      7.5,
+      3,
+      50.375,
+      50.375,
+      0.3,
+      5
+    ],
+    "upper": [
+      18,
+      4.5,
+      75,
+      9,
+      275.625,
+      288.75,
+      7.5,
+      24
+    ],
+    "sigma_bounds": [
+      0.02,
+      0.3
+    ],
+    "feature_length": 7.97848491
+  },
+  "fixed_q": [
+    12,
+    3,
+    120,
+    6,
+    153.75,
+    152.5
+  ],
+  "fixed_r": [
+    15,
+    100
+  ],
+  "fixed_qf": [
+    24,
+    6,
+    240,
+    12,
+    400,
+    500
+  ],
+  "retained_deployment_learning": {
+    "actor_lr": [
+      0.0001
+    ],
+    "critic_rates": [
+      75000,
+      75000,
+      15000,
+      11250,
+      2250000,
+      2250000
+    ],
+    "gamma": [
+      0.98
+    ],
+    "horizon": [
+      20
+    ],
+    "design": [
+      0
+    ],
+    "critic_lower": [
+      10,
+      2,
+      20,
+      5,
+      100,
+      100
+    ],
+    "critic_upper": [
+      1000,
+      300,
+      2000,
+      500,
+      25000,
+      25000
+    ]
+  },
+  "models": {
+    "fixed": {
+      "model": "T02.model",
+      "blob_sha": "989e3e4d0e4daa8ab630a02eff024e454700bf06",
+      "changed_fields": []
+    },
+    "actor_adapt": {
+      "model": "T02_train_actor.model",
+      "blob_sha": "41d8927ab04c54b0a26028266898850179ece0f2",
+      "changed_fields": [
+        "W1",
+        "W2",
+        "W_mu",
+        "W_sigma",
+        "b1",
+        "b2",
+        "b_mu",
+        "b_sigma",
+        "lower",
+        "train_length",
+        "transfer_init",
+        "upper"
+      ],
+      "actor_source": "TRAIN checkpoint episode 676",
+      "P_source": "T02 fixed terminal weights"
+    },
+    "critic_adapt": {
+      "model": "T02_train_critic.model",
+      "blob_sha": "c6197bf5bc2305f27b86ba2ded130c37936ad7eb",
+      "changed_fields": [
+        "critic_p",
+        "transfer_init"
+      ],
+      "actor_source": "T02 inactive/reset Actor",
+      "P_source": "TRAIN history final episode 700"
+    },
+    "full_adapt": {
+      "model": "T02_train_full.model",
+      "blob_sha": "41fd62d7ac7997ed33a85a5ca0f0b4b4ce476aa5",
+      "changed_fields": [
+        "W1",
+        "W2",
+        "W_mu",
+        "W_sigma",
+        "b1",
+        "b2",
+        "b_mu",
+        "b_sigma",
+        "critic_p",
+        "lower",
+        "train_length",
+        "transfer_init",
+        "upper"
+      ],
+      "actor_source": "TRAIN checkpoint episode 676",
+      "P_source": "TRAIN history final episode 700"
+    }
+  },
+  "validation": "Readback numerical equality to baseline plus allowed field overrides; ZIP entry CRC32 and tensor shapes checked"
+}
