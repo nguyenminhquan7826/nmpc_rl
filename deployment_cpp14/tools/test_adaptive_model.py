@@ -125,6 +125,43 @@ assert (p/"reference.csv").read_bytes() == \
 assert (p/"effective_settings.txt").read_bytes() == \
     (baseline/"effective_settings.txt").read_bytes()
 
+# Validate the new diagnostics against the actual Actor update batches.
+import math
+import subprocess
+with (p/"tracking_control.csv").open(newline="") as f:
+    control = list(csv.DictReader(f))
+with (p/"tracking_transitions.csv").open(newline="") as f:
+    transitions = list(csv.DictReader(f))
+assert len(control) == len(transitions) == int(s["tracking_transitions"])
+last_batch_end = 0
+assigned = set()
+for c, t in zip(control, transitions):
+    assert c["planned_seq"] == t["command_seq"]
+    assert c["enc_ms"] == t["enc_before_ms"]
+    for prefix in ("actor_mu", "actor_sigma", "actor_latent"):
+        assert all(math.isfinite(float(c[prefix+str(j)])) for j in range(8))
+    assert all(float(c["actor_sigma"+str(j)]) > 0 for j in range(8))
+    count = int(t["batch_size"])
+    if count:
+        first = int(t["actor_advantage_first_transition"])
+        end = int(t["transition"])
+        values = list(map(float,t["actor_advantages"].split(";")))
+        assert first == last_batch_end+1
+        assert len(values) == count and first+count-1 <= end
+        assert all(math.isfinite(v) for v in values)
+        ids = set(range(first,first+count))
+        assert not assigned.intersection(ids)
+        assigned.update(ids)
+        last_batch_end = end
+    else:
+        assert not t["actor_advantage_first_transition"]
+        assert not t["actor_advantages"]
+assert assigned
+print("Actor diagnostic logging: PASS")
+subprocess.run([sys.executable, str(root/"tools/plot_learning_diagnostics.py"), str(p)], check=True)
+for name in ("full_adapt_weights.png","actor_learning_diagnostics.png"):
+    assert (p/name).stat().st_size > 0
+
 print("\n===== MODEL VALIDATION =====")
 print("Model:",model)
 print("Transitions:",s["tracking_transitions"])
