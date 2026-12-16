@@ -1,7 +1,27 @@
 # RL–NMPC — Hồ sơ bàn giao nghiên cứu và thực nghiệm
-**Ngày cập nhật:** 15/12/2026 (giờ Việt Nam).  
+**Ngày cập nhật:** 16/12/2026 (giờ Việt Nam).  
 **Đối tượng đọc:** người nghiên cứu hoặc một đoạn chat AI mới tiếp tục dự án.  
 **Mục đích:** đọc file này trước khi sửa thuật toán hoặc yêu cầu chạy thêm test. Đây là snapshot của trạng thái dự án, không phải bằng chứng rằng mọi thông số mới đã được kiểm chứng.
+
+
+## 0. ĐỌC TRƯỚC — trạng thái mới nhất / tiếp tục chat mới
+**Quyết định chính thức của người dùng (16/12/2026): PA1 — Pretrained Original.** Chuyển nguyên mạng Actor đã TRAIN, cả 8 tensor, miền ánh xạ Q/R, sigma và chuẩn hóa observation gốc; không reset heads, không mở rộng miền, không fit theo TEST. Fixed-T02 giữ nguyên Q/R/Qf; Actor-only lấy Actor train + P0 T02; Critic-only giữ đúng Q/R T02 + P cuối train; Full lấy cả hai. Vẫn học online ở thành phần được bật. Manifest đã chốt PA1 ở commit 0c8457f486b4308ece9c7a6a75bad0c15147ef95. Xem mục 15–16; các mục cũ là lịch sử, không dùng làm cấu hình mới mặc định.
+
+**Việc đã làm:** tạo 3 model transfer trên GitHub, sửa native C++ để giữ feature_length training, phân biệt đúng mode và hỗ trợ 4 mode trong wrapper. Đọc lại 4 model, đối chiếu blob, fixed weights/LR/gamma, đúng P và cách ly Actor: PASS. Chưa chạy build/regression/closed-loop/PTY/ground của PA1. Người dùng hiện không có Pi; không yêu cầu chạy xe hoặc lấy log ngay. Khi có Pi, bắt đầu từ kiểm tra PA1, không lặp lại Stage38/39 hoặc tuning T01/T02 không cần thiết.
+
+| Mode | Model trong deployment_cpp14/models/ | Khởi tạo |
+|---|---|---|
+| fixed | T02.model | Q/R/Qf T02 |
+| actor_adapt | T02_train_actor.model | Actor episode 676, Qf T02 |
+| critic_adapt | T02_train_critic.model | Q/R T02, P episode 700 |
+| full_adapt | T02_train_full.model | Actor episode 676, P episode 700 |
+
+**Nguồn:** checkpoint_best_frozen.npz là bản TRAIN-only episode 676 (index675), không phải mạng cuối episode700; chưa tìm thấy Actor episode700 trong branch. P episode700 lấy chính xác qf_final_0..5 ở dòng cuối training_history.csv. Không gọi cả hai là cùng checkpoint. T02 deployment LR/gamma và cận Critic giữ nguyên, không tự thay bằng thông số training. Actor train_length=7.97848491 m thay cho feature_length=2 m trong các mode có Actor transfer. Cận R steering training 5..24, trong khi Fixed T02=100: cần sàng lọc trước khi chạy xe, không khẳng định PA1 sẽ thắng.
+
+**Kết quả thực nghiệm được phép đưa vào bảng chính:** từ cặp 194949_vx030 trở đi, không trộn các stage trước. Peak corridor CTE (mm): Fixed baseline 12.9225; AC baseline 17.4359; AC-T01 12.0556; AC-T02 9.36361; Fixed-T02 17.3555. T02 paired peak giảm 46.05%, chỉ một cặp, odometry, chưa đủ kết luận. Dữ liệu AC-T02 tar.gz còn thiếu để tính RMSE/MAE/P95 và số lần giải; người dùng sẽ lấy sau khi có Pi. Nhóm PA1 là thí nghiệm riêng, khác khởi tạo giữa mode; không diễn giải như ablation thuần tác động học online.
+
+**Bước tiếp theo:** Windows: git pull, python tools/verify_train_transfer.py từ deployment_cpp14. Pi: build, ctest, screen_train_transfer.py (8 case clean/high, seed301), PTY 4 mode. Chỉ xem xét ground khi các kiểm tra phù hợp đạt và đã xác nhận an toàn. Không nới guard (.24 window/.25 raw/.26 firmware latch). Chưa triển khai tăng critic updates/step hay multi-rate; giữ nguyên một update mỗi transition 80 ms để cô lập thay đổi khởi tạo.
+
 
 ## 1. Đề tài và mục tiêu
 Nghiên cứu điều khiển bám quỹ đạo xe tự hành tỉ lệ 1:10 bằng NMPC kết hợp Actor–Critic RL. NMPC dùng mô hình xe phi tuyến, CasADi SQP/QRQP. Actor điều chỉnh trọng số Q/R, Critic điều chỉnh terminal cost Qf (P). Mục tiêu là cải thiện bám quỹ đạo so với strong Fixed NMPC, giữ tính khả thi, độ ổn định và khả năng tính toán real-time trên Raspberry Pi. Không giả định RL phải thắng Fixed; báo cáo trung thực kết quả cả thành công và thất bại. Cần chuẩn bị thực nghiệm và đồ thị phục vụ paper.
@@ -27,7 +47,7 @@ Nghiên cứu điều khiển bám quỹ đạo xe tự hành tỉ lệ 1:10 b�
 | include/velocity_shadow.hpp | Estimator encoder theo timestamp thật đã hợp nhất Stage36 |
 | include/tracking_bench_guard.hpp | Safety envelope, speed/pose guards |
 | include/tracking_slots.hpp | Scheduling theo chu kỳ 80 ms |
-| tools/run_open_racing.sh | Một lệnh chạy ground Fixed hoặc Full Adapt, có preflight |
+| tools/run_open_racing.sh | Một lệnh chạy ground 4 mode, có preflight (PA1 cần kiểm chứng trước) |
 | tools/test_adaptive_model.py | Full-route PTY cho model mới, kiểm tra log và settings |
 | config/tuning.py | Chỉnh các tham số tập trung, sinh model mới, không truy cập phần cứng |
 | stage34_rl_parameters.py | Công cụ cũ chỉ đổi Actor LR/Critic LR/gamma; giữ để tái lập |
@@ -167,3 +187,12 @@ Sau mỗi run giữ archive .tar.gz, summary.txt, tracking_control.csv, tracking
 - C++ transfer_init=1/2/3 requires matching mode and only relaxes nominal fixed Q/R vs Actor bound consistency when Actor is transferred; unrelated fixed fields are not changed. Critic-only transfer uses exact fixed Q/R; legacy models without marker retain behavior. Hardware runner/session and noise parity offline target restore TRAIN feature normalization for trained Actor. Existing wrapper now accepts all 4 modes using unchanged preflight/guards. Native contract test adds mode checks. New explicit PTY test uses four committed models. Build/native regression/offline/PTY/ground not run for transfer at time of commit.
 - Workstation no hardware: python tools/verify_train_transfer.py (NumPy). Later build both targets: cmake --build build -j2; ctest --test-dir build -R online_contract --output-on-failure; python tools/screen_train_transfer.py (existing Stage32 nominal inputs, explicit --nominal and --binary if needed); then STAGE31_OUT="$PWD/offline_validation/train_transfer_pty_$(date +%Y%m%d_%H%M%S)" HARDWARE_RUNNER="$PWD/build/hardware_runner" python tests/test_tracking_pty.py TrackingPTY.test_train_transfer_vx030. Offline and PTY must be assessed before physical testing, especially large P, T02 LR and much smaller trained steering R. Do not change guards to make a failed transfer pass.
 - Existing official comparison from 194949 onward: Fixed baseline peak corridor CTE=12.9225 mm, AC baseline=17.4359 mm; T01 AC=12.0556 mm; T02 AC=9.36361 mm (907 transitions), T02 Fixed=17.3555 mm (912 transitions); same T02 nominal weights, both completed; peak reduction 46.05% for this pair only, no independent ground-truth, repeated trials required. These reset-initialization results remain separate from new pretrained experiment; do not overwrite their models or logs.
+
+## 16. Quyết định PA1 đã chốt và thứ tự thực hiện
+- Người dùng xác nhận giữ miền training (PA1), không chọn PA2 remap hay PA3 hiệu chỉnh đầu ra. Không sinh lại model/reset heads: 3 model đã đúng PA1. Manifest models/T02_train_transfer.json ghi selected_protocol, observation_normalization, provenance và validation_status; kiểm tra lại 4 Git blob và numerical mode isolation PASS tại commit 0c8457f4. Không có thay đổi learning rate, gamma, constraints hay firmware ở bước chốt này.
+- 17 features: physical [vx/.1, vy/.06, (psi-psi0)/pi, r/.5, (X-X0)/7.97848491, (Y-Y0)/7.97848491]; tracking errors / [.1,.06,.2,.5,.1,.1], wrap heading error; previous [a/2, delta/.55]; progress (s-s_start)/(s_end-s_start), curvature now/end /2. Actor output bounds: Q lower [6,1.5,7.5,3,50.375,50.375], Q upper [18,4.5,75,9,275.625,288.75], R lower [.3,5], upper [7.5,24], sigma [.02,.3]. Preserve training feature length for transferred Actor; actual route length remains 14.4265m. No feature clipping added.
+- Next workstation (no hardware): git pull --ff-only origin experimental-deployment; cd deployment_cpp14; python tools/verify_train_transfer.py. NumPy required. Python script checks source NPZ/history blob and exact arrays. Git readback passed; script itself not yet executed on user machine. The default Stage32 nominal offline input directory is generated/local on Pi, not committed; for Windows offline closed-loop need that input directory + compiled native executable, use --nominal and --binary.
+- Next Pi from deployment_cpp14: cmake --build build -j2; ctest --test-dir build --output-on-failure; python tools/verify_train_transfer.py; python tools/screen_train_transfer.py. Evaluate completion, guard, solve retries, RMSE/MAE/peak, P bounds and actor/critic update counts. Then explicit four-mode PTY:
+  STAGE31_OUT="$PWD/offline_validation/train_transfer_pty_$(date +%Y%m%d_%H%M%S)" HARDWARE_RUNNER="$PWD/build/hardware_runner" python tests/test_tracking_pty.py TrackingPTY.test_train_transfer_vx030
+- No new ground run yet. Use profile vx030, same route, seed0, physical preflight each run; choose model from table in section0, do not substitute another mode's model. Preserve old T02 logs/models. No automatic consecutive ground runs.
+- Outstanding: retrieve hardware_runs/T02_vx030_full_adapt_20261216_201023.tar.gz when Pi available; compare against T02_vx030_fixed_20261216_201521.tar.gz. Inspect Qf late changes, CTE segments and true solve attempts. User hypothesis of update-rate discrepancy: Stage39 and native ground both one critic update per 80ms; original Python TRAIN Ts=.071, 14.08Hz versus 12.5Hz ground. Multi-update same sample is not new observation; multi-rate 40ms requires reward/discount and transition semantics, still only research idea. Revisit only after PA1 results.
