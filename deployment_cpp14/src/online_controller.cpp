@@ -10,6 +10,9 @@ namespace deployment {
 OnlineController::OnlineController(const Numbers &m, Mode mode, unsigned long long seed)
     : model_(m), actor_(m), critic_(m), mode_(mode), rng_(seed) {
   ensure(static_cast<int>(mode) >= 0 && static_cast<int>(mode) <= 3, "Unknown controller mode");
+  if (m.count("transfer_init"))
+    ensure(integer(m, "transfer_init", 1, 3) == static_cast<int>(mode),
+           "Transferred model must match requested adaptation mode");
   horizon_ = integer(m, "horizon", 1, 10000);
   full_ = integer(m, "design", 0, 1) == 0;
   gamma_ = scalar(m, "gamma");
@@ -32,8 +35,10 @@ ControllerProposal OnlineController::propose(const std::vector<double> &obs,
   auto proposal = actor_.propose(obs, adapt_actor() ? eps : std::vector<double>(8, 0));
   ControllerProposal out;
   out.actor = proposal;
-  out.q = mode_ == Mode::Fixed ? model_.at("fixed_q") : section(proposal.weights, 0, 6);
-  out.r = mode_ == Mode::Fixed ? model_.at("fixed_r") : section(proposal.weights, 6, 2);
+  const bool fixed_qr = mode_ == Mode::Fixed ||
+      (mode_ == Mode::CriticAdapt && model_.count("transfer_init"));
+  out.q = fixed_qr ? model_.at("fixed_q") : section(proposal.weights, 0, 6);
+  out.r = fixed_qr ? model_.at("fixed_r") : section(proposal.weights, 6, 2);
   out.p = mode_ == Mode::Fixed ? model_.at("fixed_qf") : critic_.p();
   obs_ = obs;
   latent_ = proposal.latent;
