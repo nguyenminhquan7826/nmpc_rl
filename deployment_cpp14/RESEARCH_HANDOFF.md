@@ -136,3 +136,12 @@ Sau mỗi run giữ archive .tar.gz, summary.txt, tracking_control.csv, tracking
 - Cần theo dõi SHA model, reference, effective_settings, commit firmware/C++, seed, phần cứng và kết quả mọi trial. Giữ nguyên Original V20.
 - Những mục đang mở: metrics đầy đủ x2, số solver attempts, hiệu quả mỗi Critic LR trên ground, độ nhạy noise/thay đổi cơ khí, repeatability, tuning Actor/gamma, reference mới, external position measurement nếu có. Nhiều kết quả trước đây là một lần chạy, chưa đủ khẳng định ý nghĩa thống kê.
 - Khi handoff cho AI khác: gửi file này cùng link repo/branch, log mới nhất hoặc archive run cần phân tích, yêu cầu bắt đầu tại mục 10; không làm lại Stage32–37 nếu không có thay đổi hoặc lỗi mới.
+
+
+## 12. Đồ thị học online tự động (cập nhật 16/12/2026)
+- Sau mỗi lần chạy bằng tools/run_open_racing.sh, runner thoát trước, tools/plot_learning_diagnostics.py vẽ hai PNG vào cùng thư mục run, sau đó mới tạo tar.gz. Plot cả run dừng lỗi nếu có thư mục log, giữ exit code controller. Python cần numpy/matplotlib, backend Agg không cần màn hình. tools/test_adaptive_model.py cũng xuất hai PNG khi PTY pass.
+- full_adapt_weights.png: Q (6), R (2), Qf/P (6) đã dùng ở proposal có feedback ghép đúng command_seq và encoder timestamp; trục x là progress (m).
+- actor_learning_diagnostics.png: QX, QY, R steering sampled/applied vs deterministic tại latent mean; TD trước update và advantage đã dùng trong gradient gán về đúng transition gốc; cumulative sum actor_step_norm. Không lấy moving average thay cho latent mean. Cumulative norm không phải khoảng cách thẳng từ tham số gốc. Fixed không có Actor update.
+- tracking_control.csv bổ sung actor_mu0..7, actor_sigma0..7, actor_latent0..7; tracking_transitions.csv bổ sung actor_advantage_first_transition, actor_advantages (semicolon-separated). Full-horizon collect 2*horizon-1, có thể chỉ tiêu thụ prefix; các mẫu không được dùng không có advantage, để NaN/gap. Legacy logs thiếu hai trường trên vẫn vẽ được weights/TD/update norm, ghi rõ dữ liệu thiếu.
+- C++ chỉ thay đổi phần log ở src/tracking_pty_test.inc; không đổi update, solver, constraints, firmware, guards. Cần build lại hardware_runner và chạy regression/PTy sau pull; chưa có xác nhận timing trên Pi cho bản logging mới. PTY model tool kiểm tra schema, số advantage và chỉ số batch trước khi vẽ. Không cần chạy mọi model chỉ để xác nhận thay đổi logging.
+- Vẽ lại từ run đã lưu: python3 tools/plot_learning_diagnostics.py hardware_runs/<run_name>. Không phải chạy xe lại để vẽ phần dữ liệu đã có.
