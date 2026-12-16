@@ -20,11 +20,11 @@ esac
 case "$MODE" in
     fixed)
         ;;
-    full_adapt)
+    actor_adapt|critic_adapt|full_adapt)
         ADAPTIVE+=(--confirm-adaptive-ground)
         ;;
     *)
-        echo "Supported modes: fixed, full_adapt"
+        echo "Supported modes: fixed, actor_adapt, critic_adapt, full_adapt"
         exit 1
         ;;
 esac
