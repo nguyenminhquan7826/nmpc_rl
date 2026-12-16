@@ -15,9 +15,17 @@ SHAPES = dict(W1=(17, 64), b1=(64,), W2=(64, 64), b2=(64,),
               W_mu=(64, 8), b_mu=(8,), W_sigma=(64, 8), b_sigma=(8,))
 
 
-def blob_sha(path):
+def blob_sha(path, expected=None, text=False):
     raw = path.read_bytes()
-    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+    def digest(data):
+        return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+    original = digest(raw)
+    # Windows core.autocrlf may convert checked-out text, never NPZ bytes.
+    if text and expected is not None and original != expected:
+        lf = digest(raw.replace(b"\r\n", b"\n"))
+        if lf == expected:
+            return lf
+    return original
 
 
 def read_model(path):
@@ -45,7 +53,7 @@ def verify(root=ROOT):
     checkpoint = models / manifest["checkpoint"]
     history = models / manifest["P_source"]
     require(blob_sha(checkpoint) == manifest["checkpoint_git_blob"], "Checkpoint Git blob mismatch")
-    require(blob_sha(history) == manifest["P_source_git_blob"], "History Git blob mismatch")
+    require(blob_sha(history, manifest["P_source_git_blob"], text=True) == manifest["P_source_git_blob"], "History Git blob mismatch")
     base = read_model(models / manifest["baseline"])
     with np.load(checkpoint, allow_pickle=False) as data:
         meta = json.loads(str(data["metadata"].item()))
@@ -76,7 +84,7 @@ def verify(root=ROOT):
     for mode, idx in (("fixed", 0), ("actor_adapt", 1), ("critic_adapt", 2), ("full_adapt", 3)):
         entry = manifest["models"][mode]
         path = models / entry["model"]
-        require(blob_sha(path) == entry["blob_sha"], "Model Git blob mismatch: " + mode)
+        require(blob_sha(path, entry["blob_sha"], text=True) == entry["blob_sha"], "Model Git blob mismatch: " + mode)
         expected = dict(base)
         if idx in (1, 3):
             expected.update(actor)
