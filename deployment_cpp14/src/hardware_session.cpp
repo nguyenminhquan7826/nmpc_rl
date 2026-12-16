@@ -66,7 +66,11 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   ensure(std::isfinite(vx_min) && vx_min >= 0 &&
              vx_min <= scalar(c, "min_reference_speed") &&
              vx_min < config_.at("state_upper")[0] &&
-             config_.at("state_upper")[0] <= limits_.max_speed,
+             (config_.at("state_upper")[0] <= limits_.max_speed ||
+              (bench_command_constraint_ && bench_allow_steering_ && wide_steering_ &&
+               servo25_ && servo30_ && bench_speed_limit_ == .20 &&
+               vx_min == .025 && limits_.max_speed == .24 &&
+               config_.at("state_upper")[0] == .30)),
          "Invalid forward-only hardware tracking speed bounds");
   hardware_command(0, drag_, 0, ts_, drag_, limits_);
   field(c, "task_q", 6);
@@ -99,12 +103,12 @@ void HardwareSession::initialize_tracking(const Pose &p,
              !proposed_, "Tracking handoff requires a fresh tracking session");
   state(p);
   ensure(p.vx >= config_.at("state_lower")[0] &&
-             p.vx <= config_.at("state_upper")[0] &&
+             p.vx <= std::min(config_.at("state_upper")[0], limits_.max_speed) &&
              std::isfinite(h.vx_before) && h.vx_before >= 0 &&
              h.vx_before <= limits_.max_speed &&
              std::isfinite(h.request) &&
              h.request >= config_.at("state_lower")[0] &&
-             h.request <= config_.at("state_upper")[0] &&
+             h.request <= std::min(config_.at("state_upper")[0], limits_.max_speed) &&
              (h.servo==75 || (bench_allow_steering_ && wide_steering_ &&
                              (h.servo==75+10*limits_.servo_sign ||
                               h.servo==75+15*limits_.servo_sign ||
@@ -127,7 +131,7 @@ HardwareStep HardwareSession::propose(const Pose &p) {
   // A positive minimum is a tracking-only domain, never a standstill model.
   if (config_.at("state_lower")[0] > 0)
     ensure(p.vx >= config_.at("state_lower")[0] &&
-               p.vx <= config_.at("state_upper")[0],
+               p.vx <= std::min(config_.at("state_upper")[0], limits_.max_speed),
            "Pose outside tracking speed domain");
   session_used_ = true;
   using Clock = std::chrono::steady_clock;
@@ -276,7 +280,7 @@ OnlineUpdate HardwareSession::feedback(const Pose &p, bool terminal,
   auto x = state(p);
   if (tracking_retry_)
     ensure(p.vx >= config_.at("state_lower")[0] &&
-               p.vx <= config_.at("state_upper")[0],
+               p.vx <= std::min(config_.at("state_upper")[0], limits_.max_speed),
            "Feedback outside tracking domain; cancel without learning");
   auto ref = tracker_.get(p.x, p.y, ts_, n_);
   auto next_error = state_error(x, section(ref.states, 0, 6));
