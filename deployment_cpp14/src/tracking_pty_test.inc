@@ -151,10 +151,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   for (const auto &name:{"state","reference","error","Q","R","P","control","applied"})
     for (int j=0;j<(std::string(name)=="R"||std::string(name)=="control"||std::string(name)=="applied"?2:6);++j)
       controls<<','<<name<<j;
+  for (const auto &name:{"actor_mu","actor_sigma","actor_latent"})
+    for(int j=0;j<8;++j) controls<<','<<name<<j;
   controls<<'\n';
   transitions<<"host_s,source,transition,command_seq,enc_before_ms,enc_after_ms,imu_before_ms,imu_after_ms,ack_ms,reward,td,actor_step_norm,critic_step_norm,batch_size,actor_updates,critic_updates,feedback_ms,observe_total_ms,actor_update_ms,critic_evaluate_ms,critic_update_ms,next_x,next_y,next_yaw,next_vx,next_r";
   for(int j=0;j<6;++j)transitions<<",next_error"<<j;
-  transitions<<'\n';
+  transitions<<",actor_advantage_first_transition,actor_advantages\n";
   acks<<"host_s,seq,armed,reason,mcu_ms,last_seq,matched,wait_ms\n";
   for(auto *s:{&states,&controls,&transitions,&acks})s->precision(17);
   Keyboard keyboard(operator_gate);
@@ -273,6 +275,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   };
   double max_abs_slot_error_ms=0;
   std::size_t logged_proposals=0,logged_transitions=0;
+  // The controller clears its pending rollout at each completed Actor batch.
+  // Full-horizon batches may consume only a prefix of that rollout.
+  std::size_t actor_batch_end_transition=0;
   Pose virtual_pose{};
   std::uint32_t virtual_enc_ms=0, virtual_ack_ms=0;
   double virtual_speed=0, candidate_speed=0;
@@ -823,6 +828,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<feedback_pose.x<<','<<feedback_pose.y<<','<<feedback_pose.yaw
           <<','<<(use_v80?model_vx:feedback_pose.vx)<<','<<feedback_pose.r;
         for(double v:session.next_error())transitions<<','<<v;
+        // Preserve the actual advantage vector and its original transition IDs.
+        // Horizon=1 uses TD directly rather than populating Returns.
+        if(u.batch_size) {
+          transitions<<','<<(actor_batch_end_transition+1)<<',';
+          if(u.returns.advantages.empty() && u.batch_size==1) transitions<<u.td;
+          else for(std::size_t j=0;j<u.returns.advantages.size();++j) {
+            if(j) transitions<<';';
+            transitions<<u.returns.advantages[j];
+          }
+          actor_batch_end_transition=flow.transitions();
+        } else transitions<<",,";
         transitions<<'\n';transitions.flush();
         ensure(bool(transitions),"Transition log failed");
         ++logged_transitions;
@@ -1011,6 +1027,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           for(const auto *v:{&step.state,&step.reference,&step.error,&step.q})
             vector(*v,6);
           vector(step.r,2);vector(step.p,6);vector(step.control,2);vector(step.applied,2);
+          vector(step.mu,8);vector(step.sigma,8);vector(step.latent,8);
           controls<<'\n';controls.flush();
           ensure(bool(controls),"Control log failed");++logged_proposals;
         }
