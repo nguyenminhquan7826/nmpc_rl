@@ -26,6 +26,13 @@ test -x build/hardware_runner
 test -f "$MODEL"
 test ! -e "$OUT"
 
+# Verify the plotting environment before permitting a physical run.
+PLOT_PYTHON="${PLOT_PYTHON:-python3}"
+if ! "$PLOT_PYTHON" -c 'import matplotlib, numpy'; then
+    echo "Install matplotlib and numpy in the active Python environment before running."
+    exit 1
+fi
+
 echo "======================================"
 echo "Controller: $MODE"
 echo "Model: $MODEL"
@@ -40,6 +47,7 @@ echo "clear test area and independent emergency cutoff."
 read -r -p "Physical preflight completed? Type YES: " READY
 [[ "$READY" == "YES" ]] || exit 1
 
+RC=0
 ./build/hardware_runner \
  --model "$MODEL" \
  --settings hardware_inputs_v20_timing/hardware_sign_corrected.settings \
@@ -64,18 +72,25 @@ read -r -p "Physical preflight completed? Type YES: " READY
  --ground-servo30-yaw2x \
  --ground-vmin025 \
  --ground-vref020 \
- --duration 130 || {
-    RC=$?
-    echo "Run stopped with exit code: $RC"
+ --duration 130 || RC=$?
+
+# The runner has exited; never render plots in the NMPC control loop.
+# Retain partial logs/plots even when the run stopped on a guard.
+PLOT_RC=0
+if [ -d "$OUT" ]; then
     if [ -f "$OUT/summary.txt" ]; then
         cat "$OUT/summary.txt"
-        tar -czf "$OUT.tar.gz" "$OUT"
     fi
+    "$PLOT_PYTHON" tools/plot_learning_diagnostics.py "$OUT" || PLOT_RC=$?
+    tar -czf "$OUT.tar.gz" "$OUT"
+    echo "Archive: $OUT.tar.gz"
+fi
+
+if [ "$RC" -ne 0 ]; then
+    echo "Controller stopped with exit code: $RC"
     exit "$RC"
-}
-
-cat "$OUT/summary.txt"
-
-tar -czf "$OUT.tar.gz" "$OUT"
-
-echo "Archive: $OUT.tar.gz"
+fi
+if [ "$PLOT_RC" -ne 0 ]; then
+    echo "Controller completed; plot export failed (raw logs archived)."
+    exit "$PLOT_RC"
+fi
