@@ -168,5 +168,51 @@
       "P_source": "TRAIN history final episode 700"
     }
   },
-  "validation": "Readback numerical equality to baseline plus allowed field overrides; ZIP entry CRC32 and tensor shapes checked"
+  "validation": "Readback numerical equality to baseline plus allowed field overrides; ZIP entry CRC32 and tensor shapes checked",
+  "selected_protocol": "PA1",
+  "protocol_status": "User-approved on 2026-12-16; official pretrained experiment configuration, not hardware validated",
+  "actor_transfer_policy": "Preserve all eight TRAIN tensors, original physical Q/R output bounds, sigma bounds and original observation scaling; no head reset, no remapping, no TEST-fitted normalization",
+  "observation_normalization": {
+    "state_order": [
+      "vx",
+      "vy",
+      "psi",
+      "r",
+      "X",
+      "Y"
+    ],
+    "physical_scales": [
+      0.1,
+      0.06,
+      3.141592653589793,
+      0.5,
+      7.97848491,
+      7.97848491
+    ],
+    "error_scales": [
+      0.1,
+      0.06,
+      0.2,
+      0.5,
+      0.1,
+      0.1
+    ],
+    "previous_control_scales": [
+      2,
+      0.55
+    ],
+    "progress": "(s-s_start)/(s_end-s_start)",
+    "curvature_scales": [
+      2,
+      2
+    ],
+    "origin": "Reference start X/Y and heading; wrap heading error only"
+  },
+  "validation_status": {
+    "git_model_blobs_and_mode_isolation": "PASS readback 2026-12-16",
+    "native_build": "pending",
+    "closed_loop": "pending",
+    "pty": "pending",
+    "ground": "pending"
+  }
 }
