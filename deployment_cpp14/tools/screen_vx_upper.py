@@ -36,8 +36,20 @@ def main():
         p.error("Expected original 0.1999 m/s command cap")
     if not np.isclose(raw["state_upper"][0], .24):
         p.error("Expected baseline prediction-state vx upper bound 0.24 m/s")
-    if not np.isclose(raw["max_reference_speed"][0], .2):
-        p.error("Expected reference speed limit 0.2 m/s")
+    # max_reference_speed is the CAD validation ceiling, not the actual vref.
+    if not np.isclose(raw["max_reference_speed"][0], .24):
+        p.error(f"Expected original reference validation ceiling 0.24 m/s; got {raw['max_reference_speed'][0]}")
+    if not np.isclose(raw["max_speed"][0], .24):
+        p.error("Expected original actuator mapping max_speed 0.24 m/s")
+    with ref.open(newline="") as stream:
+        reference_rows = list(csv.DictReader(stream))
+    try:
+        vx_ref = np.asarray([float(row["vx_ref_mps"]) for row in reference_rows])
+    except (KeyError, ValueError, TypeError) as e:
+        p.error(f"Invalid reference velocity column: {e}")
+    if not vx_ref.size or not np.allclose(vx_ref, .2, rtol=0, atol=1e-8):
+        p.error("Expected actual reference vx of 0.20 m/s in reference CSV")
+    print("Reference vx=0.20 m/s; CAD validation ceiling=0.24 m/s; command cap=0.1999 m/s")
     steps = int(raw["max_steps"][0])
     m = cal.read_fields(model, "AC_MODEL_V1")
     out = ROOT/"offline_validation"/("stage39_vx_upper_"+datetime.now().strftime("%Y%m%d_%H%M%S"))
@@ -50,6 +62,7 @@ def main():
         "levels": ["clean", "high"], "modes": ["fixed", "full_adapt"],
         "profiles": {"vx024":.24,"vx030":.30},
         "input_constraints_x2": [4,.4,.12],
+        "reference_vx_mps": .2, "reference_validation_ceiling_mps": .24,
         "unchanged": ["command_cap","max_speed","max_reference_speed","state_lower","steering_absolute"]
     },indent=2)+"\n")
     rows = []
