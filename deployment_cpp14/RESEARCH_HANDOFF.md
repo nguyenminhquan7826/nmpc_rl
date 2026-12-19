@@ -1,13 +1,15 @@
 # RL–NMPC — Hồ sơ bàn giao nghiên cứu và thực nghiệm
-**Ngày cập nhật:** 16/12/2026 (giờ Việt Nam).  
+**Ngày cập nhật:** 19/12/2026 (giờ Việt Nam).  
 **Đối tượng đọc:** người nghiên cứu hoặc một đoạn chat AI mới tiếp tục dự án.  
 **Mục đích:** đọc file này trước khi sửa thuật toán hoặc yêu cầu chạy thêm test. Đây là snapshot của trạng thái dự án, không phải bằng chứng rằng mọi thông số mới đã được kiểm chứng.
 
 
 ## 0. ĐỌC TRƯỚC — trạng thái mới nhất / tiếp tục chat mới
+**Cập nhật 19/12/2026: PA2 là bước thực nghiệm tiếp theo do người dùng chọn.** PA1 bên dưới được giữ làm đối chứng và lịch sử. Pi đã pull đến 69c6350; chưa có kết quả build/closed-loop/PTY/ground PA2. Xem mục 17 cho lệnh PA2, không dùng lệnh mặc định PA1 để screening PA2.
+
 **Quyết định chính thức của người dùng (16/12/2026): PA1 — Pretrained Original.** Chuyển nguyên mạng Actor đã TRAIN, cả 8 tensor, miền ánh xạ Q/R, sigma và chuẩn hóa observation gốc; không reset heads, không mở rộng miền, không fit theo TEST. Fixed-T02 giữ nguyên Q/R/Qf; Actor-only lấy Actor train + P0 T02; Critic-only giữ đúng Q/R T02 + P cuối train; Full lấy cả hai. Vẫn học online ở thành phần được bật. Manifest đã chốt PA1 ở commit 0c8457f486b4308ece9c7a6a75bad0c15147ef95. Xem mục 15–16; các mục cũ là lịch sử, không dùng làm cấu hình mới mặc định.
 
-**Việc đã làm:** tạo 3 model transfer trên GitHub, sửa native C++ để giữ feature_length training, phân biệt đúng mode và hỗ trợ 4 mode trong wrapper. Đọc lại 4 model, đối chiếu blob, fixed weights/LR/gamma, đúng P và cách ly Actor: PASS. Chưa chạy build/regression/closed-loop/PTY/ground của PA1. Người dùng hiện không có Pi; không yêu cầu chạy xe hoặc lấy log ngay. Khi có Pi, bắt đầu từ kiểm tra PA1, không lặp lại Stage38/39 hoặc tuning T01/T02 không cần thiết.
+**Việc đã làm:** tạo 3 model transfer trên GitHub, sửa native C++ để giữ feature_length training, phân biệt đúng mode và hỗ trợ 4 mode trong wrapper. Đọc lại 4 model, đối chiếu blob, fixed weights/LR/gamma, đúng P và cách ly Actor: PASS. Chưa chạy build/regression/closed-loop/PTY/ground của PA1. Tại thời điểm PA1, người dùng chưa có Pi. Hiện Pi đã có lại; không lặp lại Stage38/39 hoặc tuning T01/T02 không cần thiết.
 
 | Mode | Model trong deployment_cpp14/models/ | Khởi tạo |
 |---|---|---|
@@ -196,3 +198,10 @@ Sau mỗi run giữ archive .tar.gz, summary.txt, tracking_control.csv, tracking
   STAGE31_OUT="$PWD/offline_validation/train_transfer_pty_$(date +%Y%m%d_%H%M%S)" HARDWARE_RUNNER="$PWD/build/hardware_runner" python tests/test_tracking_pty.py TrackingPTY.test_train_transfer_vx030
 - No new ground run yet. Use profile vx030, same route, seed0, physical preflight each run; choose model from table in section0, do not substitute another mode's model. Preserve old T02 logs/models. No automatic consecutive ground runs.
 - Outstanding: retrieve hardware_runs/T02_vx030_full_adapt_20261216_201023.tar.gz when Pi available; compare against T02_vx030_fixed_20261216_201521.tar.gz. Inspect Qf late changes, CTE segments and true solve attempts. User hypothesis of update-rate discrepancy: Stage39 and native ground both one critic update per 80ms; original Python TRAIN Ts=.071, 14.08Hz versus 12.5Hz ground. Multi-update same sample is not new observation; multi-rate 40ms requires reward/discount and transition semantics, still only research idea. Revisit only after PA1 results.
+
+
+## 17. PA2 — mở rộng miền Actor để chứa điểm T02 (19/12/2026)
+- PA2_T02_actor.model và PA2_T02_full.model giữ nguyên PA1 ngoại trừ upper: [18,4.5,150,9,275.625,288.75,18.75,125]. lower giữ nguyên [6,1.5,7.5,3,50.375,50.375,.3,5]. Ba cận mở là Q[2], R[0], R[1] = 1.25 lần nominal T02; không reset/recenter/retrain Actor, không đổi Qf, LR, sigma, observation scaling, C++/firmware/guard. PA2 là remap output domain khi deployment, không phải Actor được train lại trên miền mới, cũng không bảo đảm Actor xuất đúng T02 ban đầu.
+- Mode fixed: T02.model; actor_adapt: PA2_T02_actor.model; critic_adapt: T02_train_critic.model; full_adapt: PA2_T02_full.model. PA1 vẫn chọn mặc định cho backward compatibility. Verifier kiểm toán PA1 trước, rồi kiểm SHA và mọi trường PA2 (chỉ upper khác), kiểm fixed Q/R nằm trong miền. Screening ghi protocol, model SHA, manifest và thư mục riêng; exit nonzero nếu bất kỳ case nào không đạt guard.
+- Từ deployment_cpp14 trên Pi: `python3 tools/verify_train_transfer.py --protocol PA2`; `cmake --build build -j2`; `ctest --test-dir build -R online_contract --output-on-failure`; `python3 tools/screen_train_transfer.py --protocol PA2`. Đọc summary.csv (8 case cùng seed301, clean/high, vx030). Sau khi review offline PASS, chạy PTY riêng: `STAGE31_OUT="$PWD/offline_validation/pa2_pty_$(date +%Y%m%d_%H%M%S)" HARDWARE_RUNNER="$PWD/build/hardware_runner" python3 tests/test_tracking_pty.py TrackingPTY.test_pa2_transfer_vx030`.
+- Chưa mở ground test; kiểm tra offline và PTY, kết quả bám quỹ đạo, retry, clipping, update counts và P trước. Không nới guard nếu thất bại. Giữ PA1/T02 cũ để đối chứng, không ghi đè log.
