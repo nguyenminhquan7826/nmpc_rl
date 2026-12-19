@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR/.."
 
 MODE="${1:-fixed}"
 MODEL="${2:-hardware_inputs_stage34/Original_V20.model}"
@@ -17,14 +18,33 @@ case "$PROFILE" in
     *) echo "Supported prediction profiles: vx024, vx030"; exit 1 ;;
 esac
 
+if [[ "$MODE" == all ]]; then
+    test ! -e "$OUT"
+    mkdir -p "$OUT"
+    for trial_mode in fixed actor_adapt critic_adapt full_adapt; do
+        echo
+        echo "Place the stopped vehicle at the Open Racing start for $trial_mode."
+        bash "$SCRIPT_DIR/run_open_racing.sh" "$trial_mode" "$MODEL" "$OUT/$trial_mode" "$PROFILE"
+        summary="$OUT/$trial_mode/summary.txt"
+        for expected in reason=completed route_goal_reached=1 tracking_missed_slots=0 stop_ack=1 stationary_confirmed=1; do
+            if ! grep -Fxq "$expected" "$summary"; then
+                echo "Stopping after $trial_mode. Missing $expected in $summary." >&2
+                exit 1
+            fi
+        done
+    done
+    echo "Four-mode results: $OUT"
+    exit 0
+fi
+
 case "$MODE" in
     fixed)
         ;;
-    full_adapt)
+    actor_adapt|critic_adapt|full_adapt)
         ADAPTIVE+=(--confirm-adaptive-ground)
         ;;
     *)
-        echo "Supported modes: fixed, full_adapt"
+        echo "Supported modes: fixed, actor_adapt, critic_adapt, full_adapt, all"
         exit 1
         ;;
 esac
