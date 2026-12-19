@@ -47,7 +47,8 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def verify(root=ROOT):
+def verify(root=ROOT, protocol="PA1"):
+    require(protocol in ("PA1", "PA2"), "Unknown transfer protocol")
     models = root / "models"
     manifest = json.loads((models / "T02_train_transfer.json").read_text())
     checkpoint = models / manifest["checkpoint"]
@@ -102,11 +103,55 @@ def verify(root=ROOT):
     print("Actor checkpoint: episode", manifest["actor_episode_1based"])
     print("Critic final history: episode", manifest["P_episode_1based"])
     print("TRAIN TRANSFER FILE VALIDATION: PASS (not a rollout or hardware test)")
+    if protocol == "PA2":
+        return verify_pa2(models, manifest)
+    return manifest
+
+
+def verify_pa2(models, manifest):
+    """PA2 is PA1 with only three extended Actor output upper bounds."""
+    original_upper = np.array(manifest["training_actor_bounds"]["upper"])
+    lower = np.array(manifest["training_actor_bounds"]["lower"])
+    upper = np.array([18, 4.5, 150, 9, 275.625, 288.75, 18.75, 125])
+    nominal = np.r_[manifest["fixed_q"], manifest["fixed_r"]]
+    require(np.all(upper >= original_upper) and
+            np.array_equal(np.flatnonzero(upper != original_upper), [2, 6, 7]),
+            "Unexpected PA2 expansion")
+    require(np.all(lower < nominal) and np.all(nominal < upper),
+            "T02 nominal Q/R not strictly inside PA2 Actor bounds")
+    for mode, name, sha in (
+        ("actor_adapt", "PA2_T02_actor.model", "eefa7092ec6e4688c2aef42d97ce359b20b04520"),
+        ("full_adapt", "PA2_T02_full.model", "b07fc43e91897b52d6edcd905aa7e4857bd6665a"),
+    ):
+        entry = manifest["models"][mode]
+        original = read_model(models / entry["model"])
+        path = models / name
+        require(blob_sha(path, sha, text=True) == sha, "PA2 model Git blob mismatch: " + mode)
+        actual = read_model(path)
+        require(actual.keys() == original.keys(), "PA2 field mismatch: " + mode)
+        for key, value in original.items():
+            require(np.array_equal(actual[key], upper if key == "upper" else value),
+                    f"PA2 {mode}: {key} mismatch")
+        entry.update(model=name, blob_sha=sha, changed_from_PA1=["upper"])
+        print(mode, path.name, "PASS (only upper changed)")
+    manifest.update(
+        scope="PA2 remapped pretrained initialization; no rollout or hardware approval",
+        selected_protocol="PA2",
+        protocol_status="User-approved Actor-domain expansion; offline/PTY/ground pending",
+        actor_transfer_policy="Preserve all eight TRAIN tensors, lower bounds, sigma and observation scaling; extend three upper bounds; no recentering or retraining",
+        deployment_actor_bounds={"lower": lower.tolist(), "upper": upper.tolist()},
+        validation="PA1 provenance and mode isolation verified, then exact PA2 hashes and upper-only differences verified",
+        validation_status={"git_model_blobs_and_mode_isolation": "PASS",
+                           "native_build": "pending", "closed_loop": "pending",
+                           "pty": "pending", "ground": "pending"},
+    )
+    print("PA2 FILE VALIDATION: PASS (T02 Q/R contained; not a rollout or hardware test)")
     return manifest
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=ROOT)
+    p.add_argument("--protocol", choices=("PA1", "PA2"), default="PA1")
     args = p.parse_args()
-    verify(args.root.resolve())
+    verify(args.root.resolve(), args.protocol)
