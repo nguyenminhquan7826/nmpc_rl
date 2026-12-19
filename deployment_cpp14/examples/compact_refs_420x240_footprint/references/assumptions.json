@@ -1,0 +1,15 @@
+{
+  "map_m": [
+    4.2,
+    2.4
+  ],
+  "wheelbase_m": 0.25,
+  "front_m": 0.35,
+  "rear_m": 0.2,
+  "width_m": 0.25,
+  "pose_slack_m": 0.05,
+  "heading_slack_rad": 0.15,
+  "tail_m": 0.2,
+  "sampling_padding_m": 0.005,
+  "scope": "Provisional geometric check only; actual body dimensions and stopping distance must be verified"
+}
