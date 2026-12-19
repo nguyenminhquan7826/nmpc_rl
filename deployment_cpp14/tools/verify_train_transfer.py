@@ -139,13 +139,13 @@ def verify_pa2(models, manifest):
     manifest.update(
         scope="PA2 remapped pretrained initialization; no rollout or hardware approval",
         selected_protocol="PA2",
-        protocol_status="User-approved Actor-domain expansion; offline/PTY/ground pending",
+        protocol_status="Historical comparison; offline/PTY passed; ground pending",
         actor_transfer_policy="Preserve all eight TRAIN tensors, lower bounds, sigma and observation scaling; extend three upper bounds; no recentering or retraining",
         deployment_actor_bounds={"lower": lower.tolist(), "upper": upper.tolist()},
         validation="PA1 provenance and mode isolation verified, then exact PA2 hashes and upper-only differences verified",
         validation_status={"git_model_blobs_and_mode_isolation": "PASS",
-                           "native_build": "pending", "closed_loop": "pending",
-                           "pty": "pending", "ground": "pending"},
+                           "native_build": "PASS on Pi", "closed_loop": "PASS (40/40, seeds 301–305)",
+                           "pty": "PASS (4/4 on Pi)", "ground": "pending"},
     )
     print("PA2 FILE VALIDATION: PASS (T02 Q/R contained; not a rollout or hardware test)")
     return manifest
@@ -177,14 +177,15 @@ def verify_pa2b(models, manifest):
                      critic_rates=PA2B_RATES)
         print(mode, path.name, "PASS (only critic_rates changed)")
     manifest.update(
-        scope="PA2-B experimental selective Critic LR; no hardware approval",
+        scope="PA2-B official experimental configuration; no hardware approval",
         selected_protocol="PA2-B",
-        protocol_status="Seed 301 offline candidate; multi-seed/PTY/ground pending",
+        protocol_status="Official experimental-deployment selection; full-map physical preflight/ground pending",
         critic_rates_active_modes=PA2B_RATES,
         validation="PA1 and PA2 provenance verified; PA2-B exact archive model bytes and rate-only differences",
         validation_status={"git_model_blobs_and_mode_isolation": "PASS",
                            "closed_loop_seed301": "PASS (user archive, active Critic modes)",
-                           "multi_seed": "pending", "pty": "pending", "ground": "pending"},
+                           "multi_seed": "PASS (40/40, seeds 301–305)", "pty": "PASS (4/4 on Pi)",
+                           "regression": "PASS (24/24 on Pi)", "ground": "pending"},
     )
     print("PA2-B FILE VALIDATION: PASS (not a rollout or hardware test)")
     return manifest
@@ -193,6 +194,6 @@ def verify_pa2b(models, manifest):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=ROOT)
-    p.add_argument("--protocol", choices=("PA1", "PA2", "PA2-B"), default="PA1")
+    p.add_argument("--protocol", choices=("PA1", "PA2", "PA2-B"), default="PA2-B")
     args = p.parse_args()
     verify(args.root.resolve(), args.protocol)

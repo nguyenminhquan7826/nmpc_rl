@@ -22,7 +22,7 @@ def main():
     seeds.add_argument("--seed", type=int, default=301)
     seeds.add_argument("--seeds", type=int, nargs="+", help="Run matched four-mode screening for each seed")
     p.add_argument("--binary", type=Path, default=ROOT/"build"/("route_controller_calibration_noise_parity.exe" if sys.platform == "win32" else "route_controller_calibration_noise_parity"))
-    p.add_argument("--protocol", choices=("PA1", "PA2", "PA2-B"), default="PA1")
+    p.add_argument("--protocol", choices=("PA1", "PA2", "PA2-B"), default="PA2-B")
     a = p.parse_args()
     seed_list = a.seeds if a.seeds is not None else [a.seed]
     if len(set(seed_list)) != len(seed_list) or any(s < 0 for s in seed_list):
