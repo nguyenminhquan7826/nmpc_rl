@@ -1,5 +1,5 @@
 """Real CTL/ACK/TEL2 frames over a virtual serial port. Never connects hardware."""
-import binascii, bisect, csv, math, os, pty, signal, subprocess, tempfile, time, unittest
+import binascii, bisect, csv, math, os, pty, select, signal, subprocess, tempfile, time, unittest
 from pathlib import Path
 from test_hardware_runner import setup, wire, EXE
 
@@ -197,7 +197,7 @@ class TrackingPTY(unittest.TestCase):
       full_route=True,vref020=True,mode=mode,stage31=True)
  @unittest.skipUnless(os.environ.get('STAGE31_OUT'),'Explicit Stage39 only')
  def test_stage39_open_racing_vx030(self):
-  for mode in ('fixed','full_adapt'):
+  for mode in ('fixed','actor_adapt','critic_adapt','full_adapt'):
    with self.subTest(mode=mode):
     self.free_running(False,rehearsal=True,velocity80=True,
       steering=True,ground=True,wide=True,yaw015=True,
@@ -294,46 +294,10 @@ class TrackingPTY(unittest.TestCase):
    start=time.monotonic();next_tel=None
    try:
     while proc.poll() is None and time.monotonic()-start<(130 if vref020 else 220 if full_route else 20 if straight_1m else 15 if slow else 10):
+     # Acknowledge pending commands before generating the next telemetry sample.
+     timeout=.002 if next_tel is None else max(0.,min(.002,next_tel-time.monotonic()))
+     select.select([master],[],[],timeout)
      now=time.monotonic()
-     if next_tel is not None and now>=next_tel:
-      seq+=1;ms+=40;next_tel+=period
-      if rehearsal and not key_sent and seq>=7:
-       self.assertEqual(actions,['STOP'])
-       os.write(keys[0],b'r');key_sent=True
-      reported=.02 if motion and 'RUN' in actions and armed else speed
-      delta_ticks=0
-      if coast_next==3:
-       total_ticks+=5;coast_next=2
-      elif coast_next==2:
-       # -1 count in the last 10 ms, but net zero over the 40 ms window.
-       reported=-.0084;delta_ticks=-1;coast_next=1
-      elif coast_next==1:
-       total_ticks-=1;coast_next=0
-      elif velocity80 and armed and speed>0:
-       # Synthetic physically consistent counts; distinct 10ms and 80ms
-       # velocities in tracking. No actual actuator is connected.
-       d=3.141592653589793*.065*(13/38)/(11*4*19)
-       delta_ticks=round(speed*.01/d) if full_route else 10 if not slow and speed>=.07 else round(speed*.01/d)
-       reported=round(delta_ticks*d/.01,4)
-       total_ticks+=round(speed*.04/d) if full_route else 4*delta_ticks+(2 if speed>=(.05 if slow else .07) else 0)
-       if low_ticks is not None and not low_sent and len(run_servos)>16:
-        total_ticks+=low_ticks-delta_ticks
-        delta_ticks=low_ticks;reported=round(delta_ticks*d/.01,4);low_sent=True
-       if speed_spikes and speed>=.07 and speed_sent<speed_spikes:
-        # 15 ticks during the last 10 ms, but 42 over all 40 ms.
-        delta_ticks=spike_ticks;reported=round(delta_ticks*d/.01,4)
-        speed_sent+=1
-      # Prescribed geometric telemetry, not a closed-loop vehicle simulation.
-      heading= -total_ticks*(math.pi*.065*(13/38)/(11*4*19))/arc_radius*180/math.pi if arc else 0.
-      gyro=reported/arc_radius*180/math.pi if arc else 0.
-      if full_route:
-       s=total_ticks*(math.pi*.065*(13/38)/(11*4*19))
-       heading=-math.degrees(interp(route_yaw,s)-route_yaw[0])
-       gyro=math.degrees(reported*interp(route_k,s))
-      if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
-       gyro=yaw_spike;yaw_sent+=1
-      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
-       f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
      try:buf+=os.read(master,4096)
      except (BlockingIOError,OSError):pass
      while b'\n' in buf:
@@ -375,7 +339,46 @@ class TrackingPTY(unittest.TestCase):
       if neutral and len(actions)==1 and act=='STOP':
        old_ms=ms-40;old_seq=9999
        os.write(master,wire(f'TEL,2,{old_seq},{old_ms},{old_seq},{old_ms},0,0,0,75,0,{old_seq},{old_ms-2},0,0,0,0,34,3,0,0,0,0,{old_ms-7},{old_ms-2},10,5,0'))
-     time.sleep(.0005)
+     now=time.monotonic()
+     if next_tel is not None and now>=next_tel:
+      seq+=1;ms+=40;next_tel+=period
+      if rehearsal and not key_sent and seq>=7:
+       self.assertEqual(actions,['STOP'])
+       os.write(keys[0],b'r');key_sent=True
+      reported=.02 if motion and 'RUN' in actions and armed else speed
+      delta_ticks=0
+      if coast_next==3:
+       total_ticks+=5;coast_next=2
+      elif coast_next==2:
+       # -1 count in the last 10 ms, but net zero over the 40 ms window.
+       reported=-.0084;delta_ticks=-1;coast_next=1
+      elif coast_next==1:
+       total_ticks-=1;coast_next=0
+      elif velocity80 and armed and speed>0:
+       # Synthetic physically consistent counts; distinct 10ms and 80ms
+       # velocities in tracking. No actual actuator is connected.
+       d=3.141592653589793*.065*(13/38)/(11*4*19)
+       delta_ticks=round(speed*.01/d) if full_route else 10 if not slow and speed>=.07 else round(speed*.01/d)
+       reported=round(delta_ticks*d/.01,4)
+       total_ticks+=round(speed*.04/d) if full_route else 4*delta_ticks+(2 if speed>=(.05 if slow else .07) else 0)
+       if low_ticks is not None and not low_sent and len(run_servos)>16:
+        total_ticks+=low_ticks-delta_ticks
+        delta_ticks=low_ticks;reported=round(delta_ticks*d/.01,4);low_sent=True
+       if speed_spikes and speed>=.07 and speed_sent<speed_spikes:
+        # 15 ticks during the last 10 ms, but 42 over all 40 ms.
+        delta_ticks=spike_ticks;reported=round(delta_ticks*d/.01,4)
+        speed_sent+=1
+      # Prescribed geometric telemetry, not a closed-loop vehicle simulation.
+      heading= -total_ticks*(math.pi*.065*(13/38)/(11*4*19))/arc_radius*180/math.pi if arc else 0.
+      gyro=reported/arc_radius*180/math.pi if arc else 0.
+      if full_route:
+       s=total_ticks*(math.pi*.065*(13/38)/(11*4*19))
+       heading=-math.degrees(interp(route_yaw,s)-route_yaw[0])
+       gyro=math.degrees(reported*interp(route_k,s))
+      if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
+       gyro=yaw_spike;yaw_sent+=1
+      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
+       f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
     self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault or low_fault else 0,out+err+str(summary))
