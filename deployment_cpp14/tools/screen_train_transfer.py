@@ -20,8 +20,9 @@ def main():
     p.add_argument("--nominal", type=Path, default=ROOT/"offline_validation/stage32_clean_baseline_20261214_205133/inputs/nominal")
     p.add_argument("--seed", type=int, default=301)
     p.add_argument("--binary", type=Path, default=ROOT/"build"/("route_controller_calibration_noise_parity.exe" if sys.platform == "win32" else "route_controller_calibration_noise_parity"))
+    p.add_argument("--protocol", choices=("PA1", "PA2"), default="PA1")
     a = p.parse_args()
-    manifest = verify()
+    manifest = verify(protocol=a.protocol)
     models = {mode: ROOT/"models"/entry["model"] for mode, entry in manifest["models"].items()}
     base = a.nominal.resolve()
     settings = base/"scenarios/reference_open_racing_clean_201/settings.txt"
@@ -52,10 +53,11 @@ def main():
         p.error("Expected actual reference vx of 0.20 m/s in reference CSV")
     print("Reference vx=0.20 m/s; CAD validation ceiling=0.24 m/s; command cap=0.1999 m/s")
     steps = int(raw["max_steps"][0])
-    out = ROOT/"offline_validation"/("train_transfer_"+datetime.now().strftime("%Y%m%d_%H%M%S"))
+    out = ROOT/"offline_validation"/("train_transfer_"+a.protocol.lower()+"_"+datetime.now().strftime("%Y%m%d_%H%M%S"))
     out.mkdir(parents=True)
     (out/"manifest.json").write_text(json.dumps({
         "scope": "Offline simulated plant; not hardware approval",
+        "protocol": a.protocol,
         "seed": a.seed, "settings_sha256": cal.sha(settings),
         "reference_sha256": cal.sha(ref), "model_sha256": {k:cal.sha(v) for k,v in models.items()},
         "initialization_manifest": manifest,
@@ -127,6 +129,9 @@ def main():
                       "screen=",row["screen_guard_ok"],flush=True)
     print("RESULT:",out/"summary.csv")
     print("Offline only; does not validate motor overspeed, servo or physical safety.")
+    passed = len(rows) == 8 and all(row["screen_guard_ok"] == 1 for row in rows)
+    print("SCREEN:", "PASS" if passed else "FAIL")
+    return 0 if passed else 1
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
