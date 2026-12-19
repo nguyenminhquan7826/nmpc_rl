@@ -559,6 +559,12 @@ int main(int argc, char **argv) {
       config["du_lower"][1] = -0.12;
       config["du_upper"][1] =  0.12;
     }
+    // A transferred Actor uses the same observation scale as in training.
+    if (model.count("transfer_init")) {
+      const int transfer = integer(model, "transfer_init", 1, 3);
+      if (transfer == 1 || transfer == 3)
+        config["feature_length"] = {scalar(model, "train_length")};
+    }
     auto path = ReferencePath::load_csv(o.reference); // đọc quỹ đạo tham chiếu
     /*
     khởi tạo các thông số actor-critic
