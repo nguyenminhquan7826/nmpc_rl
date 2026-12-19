@@ -1,10 +1,10 @@
 """Save in deployment_cpp14/config/ and run python config/tuning_lr.py."""
 # ===== CHỈNH THÔNG SỐ TẠI ĐÂY =====
-NAME = 'LR01'  # Đổi tên cho mỗi lần thử mới
-ACTOR_LR = 0.0005
+NAME = 'LR_TRAIN'
+ACTOR_LR = 0.00001
 ACTOR_FACTORS = [1, 1, 0.5, 0.5, 2, 2, 0.5, 0.5]  # vx, vy, psi, r, X, Y, a, delta
-CRITIC_LR_BASE = 50000
-CRITIC_FACTORS = [0.5, 0.5, 0.1, 0.05, 4, 4]  # vx, vy, psi, r, X, Y
+CRITIC_LR_BASE = 50
+CRITIC_FACTORS = [0.5, 0.5, 0.1, 0.2, 4, 4]  # vx, vy, psi, r, X, Y
 GAMMA = 0.94
 # ==================================
 import argparse, hashlib, json, math, re

@@ -1,0 +1,44 @@
+{
+  "name": "LR_TRAIN",
+  "settings": {
+    "actor_lr": [
+      1e-05
+    ],
+    "actor_factors": [
+      1,
+      1,
+      0.5,
+      0.5,
+      2,
+      2,
+      0.5,
+      0.5
+    ],
+    "critic_rates": [
+      25.0,
+      25.0,
+      5.0,
+      10.0,
+      200,
+      200
+    ],
+    "gamma": [
+      0.94
+    ]
+  },
+  "critic_base": 50,
+  "critic_factors": [
+    0.5,
+    0.5,
+    0.1,
+    0.2,
+    4,
+    4
+  ],
+  "changed_fields": [
+    "actor_lr",
+    "critic_rates"
+  ],
+  "source_sha256": "549a6c087c0954aa69805015b6e39265dcf2a52f52098f9ffe80e449d7ad0fbe",
+  "model_sha256": "acb93560ae99b83a86e94e9edce370c198be08ac9c1646eeebfc6dc70c7562ce"
+}
