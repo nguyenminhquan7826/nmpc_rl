@@ -1,0 +1,20 @@
+{
+  "scope": "offline simulated plant only",
+  "model_sha256": "acb93560ae99b83a86e94e9edce370c198be08ac9c1646eeebfc6dc70c7562ce",
+  "source_settings_sha256": "61e13af282e8db47e95e03d16e2e9c3ac622618f3d4902c0e3e385d98894c903",
+  "binary_sha256": "c43e5f11b087f66a06cf4d8c310b02193e7efd0c76070ce0dd67ff12f2201b45",
+  "refs": {
+    "A_figure_eight.csv": "578f1926fe5aa0ff08923faaec849e9bcdb6c1b3fcf2098b9e8350efacc9d081",
+    "B_hairpin_slalom.csv": "3f0379282cb3ed57ae6313adab427f953f78750207efa8bc3ce1afc7a6520511",
+    "C_open_racing.csv": "b54079b0104339b53221af37e83cf4d2239201c961ef4746df694b22dd7fd187",
+    "D_spiral_slalom.csv": "89e68e2e93dc544df994c6a80330365cc11d2dddef33427a6ca512815f68e815"
+  },
+  "seeds": [
+    301,
+    302
+  ],
+  "noise": [
+    "clean",
+    "high"
+  ]
+}
