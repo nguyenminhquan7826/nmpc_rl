@@ -1,0 +1,319 @@
+{
+  "scope": "Offline simulated plant; not hardware approval",
+  "protocol": "PA2-B",
+  "seed": 304,
+  "settings_sha256": "112a394fe7c38c0475a8d249b0fc09a74df0a59a361f2bbb437ec6fa59fa9585",
+  "reference_sha256": "ec8eb1d2678a7bef919558e8fbc162ac664d28a70521beb74af6d668ea8290a0",
+  "model_sha256": {
+    "fixed": "ea91550f88ea277c35b1198ee0680f1cb34755dbdf95756de48f8e5d3894114e",
+    "actor_adapt": "ee478f946ab1bdf8767ab59fcb6f4966c07c12e23eb3f66c311c67af3eba5050",
+    "critic_adapt": "42bfbd505d0cf33c3f13efeb80fe5e4c5132b8ec5b9535086b0e46f8f2b44117",
+    "full_adapt": "9c93e0551e195f3e847c0ca2738df987031759e70272e63739b38d20bb83427a"
+  },
+  "initialization_manifest": {
+    "scope": "PA2-B experimental selective Critic LR; no hardware approval",
+    "baseline": "T02.model",
+    "checkpoint": "../results_v11_best/checkpoint_best_frozen.npz",
+    "checkpoint_git_blob": "f6f5ebe70555a5f7cb6f673653afe47670e66876",
+    "actor_episode_1based": 676,
+    "actor_training_final_episode": 700,
+    "actor_final_checkpoint_available": false,
+    "P_source": "../results_v11_best/training_history.csv",
+    "P_source_git_blob": "b11fbe319292c74a2231f8fa9353cb28f3eae24d",
+    "P_episode_1based": 700,
+    "P_final": [
+      359.9235355769927,
+      89.9966027030743,
+      749.8250778554498,
+      179.7799259564807,
+      7718.55289469119,
+      6956.328240798711
+    ],
+    "checkpoint_P_not_used": [
+      359.9197342298196,
+      89.99639852480163,
+      749.82451321159,
+      179.75855895036668,
+      7711.381054252303,
+      6959.769310063045
+    ],
+    "training_actor_bounds": {
+      "lower": [
+        6,
+        1.5,
+        7.5,
+        3,
+        50.375,
+        50.375,
+        0.3,
+        5
+      ],
+      "upper": [
+        18,
+        4.5,
+        75,
+        9,
+        275.625,
+        288.75,
+        7.5,
+        24
+      ],
+      "sigma_bounds": [
+        0.02,
+        0.3
+      ],
+      "feature_length": 7.97848491
+    },
+    "fixed_q": [
+      12,
+      3,
+      120,
+      6,
+      153.75,
+      152.5
+    ],
+    "fixed_r": [
+      15,
+      100
+    ],
+    "fixed_qf": [
+      24,
+      6,
+      240,
+      12,
+      400,
+      500
+    ],
+    "retained_deployment_learning": {
+      "actor_lr": [
+        0.0001
+      ],
+      "critic_rates": [
+        75000,
+        75000,
+        15000,
+        11250,
+        2250000,
+        2250000
+      ],
+      "gamma": [
+        0.98
+      ],
+      "horizon": [
+        20
+      ],
+      "design": [
+        0
+      ],
+      "critic_lower": [
+        10,
+        2,
+        20,
+        5,
+        100,
+        100
+      ],
+      "critic_upper": [
+        1000,
+        300,
+        2000,
+        500,
+        25000,
+        25000
+      ]
+    },
+    "models": {
+      "fixed": {
+        "model": "T02.model",
+        "blob_sha": "989e3e4d0e4daa8ab630a02eff024e454700bf06",
+        "changed_fields": []
+      },
+      "actor_adapt": {
+        "model": "PA2_T02_actor.model",
+        "blob_sha": "eefa7092ec6e4688c2aef42d97ce359b20b04520",
+        "changed_fields": [
+          "W1",
+          "W2",
+          "W_mu",
+          "W_sigma",
+          "b1",
+          "b2",
+          "b_mu",
+          "b_sigma",
+          "lower",
+          "train_length",
+          "transfer_init",
+          "upper"
+        ],
+        "actor_source": "TRAIN checkpoint episode 676",
+        "P_source": "T02 fixed terminal weights",
+        "changed_from_PA1": [
+          "upper"
+        ]
+      },
+      "critic_adapt": {
+        "model": "PA2B_T02_critic.model",
+        "blob_sha": "6ae2ee6bc46e83ffa53c53fbe8837b824cb5e28c",
+        "changed_fields": [
+          "critic_p",
+          "critic_rates",
+          "transfer_init"
+        ],
+        "actor_source": "T02 inactive/reset Actor",
+        "P_source": "TRAIN history final episode 700",
+        "changed_from_PA2": [
+          "critic_rates"
+        ],
+        "critic_rates": [
+          7500,
+          75000,
+          15000,
+          5625,
+          2250000,
+          2250000
+        ]
+      },
+      "full_adapt": {
+        "model": "PA2B_T02_full.model",
+        "blob_sha": "2642d8ae59e4dbb086d78803d015b62e4b5d4500",
+        "changed_fields": [
+          "W1",
+          "W2",
+          "W_mu",
+          "W_sigma",
+          "b1",
+          "b2",
+          "b_mu",
+          "b_sigma",
+          "critic_p",
+          "critic_rates",
+          "lower",
+          "train_length",
+          "transfer_init",
+          "upper"
+        ],
+        "actor_source": "TRAIN checkpoint episode 676",
+        "P_source": "TRAIN history final episode 700",
+        "changed_from_PA1": [
+          "upper"
+        ],
+        "changed_from_PA2": [
+          "critic_rates"
+        ],
+        "critic_rates": [
+          7500,
+          75000,
+          15000,
+          5625,
+          2250000,
+          2250000
+        ]
+      }
+    },
+    "validation": "PA1 and PA2 provenance verified; PA2-B exact archive model bytes and rate-only differences",
+    "selected_protocol": "PA2-B",
+    "protocol_status": "Seed 301 offline candidate; multi-seed/PTY/ground pending",
+    "actor_transfer_policy": "Preserve all eight TRAIN tensors, lower bounds, sigma and observation scaling; extend three upper bounds; no recentering or retraining",
+    "observation_normalization": {
+      "state_order": [
+        "vx",
+        "vy",
+        "psi",
+        "r",
+        "X",
+        "Y"
+      ],
+      "physical_scales": [
+        0.1,
+        0.06,
+        3.141592653589793,
+        0.5,
+        7.97848491,
+        7.97848491
+      ],
+      "error_scales": [
+        0.1,
+        0.06,
+        0.2,
+        0.5,
+        0.1,
+        0.1
+      ],
+      "previous_control_scales": [
+        2,
+        0.55
+      ],
+      "progress": "(s-s_start)/(s_end-s_start)",
+      "curvature_scales": [
+        2,
+        2
+      ],
+      "origin": "Reference start X/Y and heading; wrap heading error only"
+    },
+    "validation_status": {
+      "git_model_blobs_and_mode_isolation": "PASS",
+      "closed_loop_seed301": "PASS (user archive, active Critic modes)",
+      "multi_seed": "pending",
+      "pty": "pending",
+      "ground": "pending"
+    },
+    "deployment_actor_bounds": {
+      "lower": [
+        6.0,
+        1.5,
+        7.5,
+        3.0,
+        50.375,
+        50.375,
+        0.3,
+        5.0
+      ],
+      "upper": [
+        18.0,
+        4.5,
+        150.0,
+        9.0,
+        275.625,
+        288.75,
+        18.75,
+        125.0
+      ]
+    },
+    "critic_rates_active_modes": [
+      7500,
+      75000,
+      15000,
+      5625,
+      2250000,
+      2250000
+    ]
+  },
+  "binary_sha256": "bf6269e5118b4ac58fddfaa94284f6077801b289beaac983b0edc2210b8bbe1a",
+  "levels": [
+    "clean",
+    "high"
+  ],
+  "modes": [
+    "fixed",
+    "actor_adapt",
+    "critic_adapt",
+    "full_adapt"
+  ],
+  "profiles": {
+    "vx030": 0.3
+  },
+  "input_constraints_x2": [
+    4,
+    0.4,
+    0.12
+  ],
+  "reference_vx_mps": 0.2,
+  "reference_validation_ceiling_mps": 0.24,
+  "unchanged": [
+    "command_cap",
+    "max_speed",
+    "max_reference_speed",
+    "state_lower",
+    "steering_absolute"
+  ]
+}

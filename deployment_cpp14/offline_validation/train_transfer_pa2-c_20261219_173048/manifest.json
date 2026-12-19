@@ -1,0 +1,66 @@
+{
+  "scope": "Offline simulated plant; not hardware approval",
+  "protocol": "PA2-C",
+  "seed": 301,
+  "settings_sha256": "112a394fe7c38c0475a8d249b0fc09a74df0a59a361f2bbb437ec6fa59fa9585",
+  "reference_sha256": "ec8eb1d2678a7bef919558e8fbc162ac664d28a70521beb74af6d668ea8290a0",
+  "model_sha256": {
+    "fixed": "ab51c47f341d9e239f6afd053d5660cdbee9148eff31b7738919c2766ae4764c",
+    "actor_adapt": "e42539e1db5f56d9e0f1ec409d7edacffc75d6c240e21ae3238dba9041b494a2",
+    "critic_adapt": "c1ab9dba56772d53eb9c97b41c129fa95c67b1055a1275013e201ede6b29c0f4",
+    "full_adapt": "c2eadeeb6888ed9409e4e72af61a373a6e212b0849c8b1d80cfdd1f0857f1f93"
+  },
+  "initialization_manifest": {
+    "protocol": "PA2-C",
+    "models": {
+      "fixed": {
+        "model": "PA2C_T02_fixed.model",
+        "source": "T02.model",
+        "sha256": "ab51c47f341d9e239f6afd053d5660cdbee9148eff31b7738919c2766ae4764c"
+      },
+      "actor_adapt": {
+        "model": "PA2C_T02_actor.model",
+        "source": "PA2_T02_actor.model",
+        "sha256": "e42539e1db5f56d9e0f1ec409d7edacffc75d6c240e21ae3238dba9041b494a2"
+      },
+      "critic_adapt": {
+        "model": "PA2C_T02_critic.model",
+        "source": "PA2B_T02_critic.model",
+        "sha256": "c1ab9dba56772d53eb9c97b41c129fa95c67b1055a1275013e201ede6b29c0f4"
+      },
+      "full_adapt": {
+        "model": "PA2C_T02_full.model",
+        "source": "PA2B_T02_full.model",
+        "sha256": "c2eadeeb6888ed9409e4e72af61a373a6e212b0849c8b1d80cfdd1f0857f1f93"
+      }
+    }
+  },
+  "binary_sha256": "bf6269e5118b4ac58fddfaa94284f6077801b289beaac983b0edc2210b8bbe1a",
+  "levels": [
+    "clean",
+    "high"
+  ],
+  "modes": [
+    "fixed",
+    "actor_adapt",
+    "critic_adapt",
+    "full_adapt"
+  ],
+  "profiles": {
+    "vx030": 0.3
+  },
+  "input_constraints_x2": [
+    4,
+    0.4,
+    0.12
+  ],
+  "reference_vx_mps": 0.2,
+  "reference_validation_ceiling_mps": 0.24,
+  "unchanged": [
+    "command_cap",
+    "max_speed",
+    "max_reference_speed",
+    "state_lower",
+    "steering_absolute"
+  ]
+}
