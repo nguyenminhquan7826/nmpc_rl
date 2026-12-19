@@ -245,3 +245,7 @@ limit, optimizer, and weight-bounds are NOT specified in the source paper;
 none is being silently presented as paper fact. Pending final approval
 for observation normalizers and MLP before writing NN code, and separate
 approval/screening for numeric Q/R/P bounds and learning rates.
+
+
+## Experimental deployment addendum — PA2-B (2026-12-19)
+The source-equation contract above is unchanged. See deployment_cpp14/RESEARCH_HANDOFF.md section 18 for the scaled-platform candidate and validation chronology. In native C++ deployment only, PA2-B retains the TRAIN-only Actor episode 676, original observation scaling and PA2 extended output bounds; P is initialized from TRAIN history episode 700. Only direct Critic learning rates in critic_adapt/full_adapt change to [7500,75000,15000,5625,2250000,2250000]. No changes to equations, projection bounds, control/safety constraints, firmware or default protocol. PA2-B is opt-in, not a new TRAIN checkpoint or a stability certificate. Seed 301 matched offline results pass screening but Full RMSE is higher than PA2 Original; the tracked parameter-bound occupancy falls to zero. Multi-seed/PTY regression for PA2-B and frozen-pretrained controls remain pending; no ground approval. Do not infer online learning benefit from different pretrained initial weights alone.

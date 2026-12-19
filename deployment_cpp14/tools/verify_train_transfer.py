@@ -48,7 +48,7 @@ def require(ok, reason):
 
 
 def verify(root=ROOT, protocol="PA1"):
-    require(protocol in ("PA1", "PA2"), "Unknown transfer protocol")
+    require(protocol in ("PA1", "PA2", "PA2-B"), "Unknown transfer protocol")
     models = root / "models"
     manifest = json.loads((models / "T02_train_transfer.json").read_text())
     checkpoint = models / manifest["checkpoint"]
@@ -103,8 +103,10 @@ def verify(root=ROOT, protocol="PA1"):
     print("Actor checkpoint: episode", manifest["actor_episode_1based"])
     print("Critic final history: episode", manifest["P_episode_1based"])
     print("TRAIN TRANSFER FILE VALIDATION: PASS (not a rollout or hardware test)")
-    if protocol == "PA2":
-        return verify_pa2(models, manifest)
+    if protocol in ("PA2", "PA2-B"):
+        manifest = verify_pa2(models, manifest)
+    if protocol == "PA2-B":
+        return verify_pa2b(models, manifest)
     return manifest
 
 
@@ -149,9 +151,48 @@ def verify_pa2(models, manifest):
     return manifest
 
 
+PA2B_RATES = [7500, 75000, 15000, 5625, 2250000, 2250000]
+
+
+def verify_pa2b(models, manifest):
+    """Start from audited PA2; only critic_rates may differ in active Critic modes."""
+    for mode, name, sha in (
+        ("critic_adapt", "PA2B_T02_critic.model", "6ae2ee6bc46e83ffa53c53fbe8837b824cb5e28c"),
+        ("full_adapt", "PA2B_T02_full.model", "2642d8ae59e4dbb086d78803d015b62e4b5d4500"),
+    ):
+        entry = manifest["models"][mode]
+        original = read_model(models / entry["model"])
+        path = models / name
+        require(blob_sha(path, sha, text=True) == sha, "PA2-B Git blob mismatch: " + mode)
+        actual = read_model(path)
+        require(actual.keys() == original.keys(), "PA2-B field mismatch: " + mode)
+        require(np.array_equal(original["critic_rates"],
+                               [75000, 75000, 15000, 11250, 2250000, 2250000]),
+                "Unexpected PA2 rates")
+        for key, value in original.items():
+            require(np.array_equal(actual[key], PA2B_RATES if key == "critic_rates" else value),
+                    f"PA2-B {mode}: {key} mismatch")
+        entry.update(model=name, blob_sha=sha, changed_from_PA2=["critic_rates"],
+                     changed_fields=sorted(set(entry["changed_fields"]) | {"critic_rates"}),
+                     critic_rates=PA2B_RATES)
+        print(mode, path.name, "PASS (only critic_rates changed)")
+    manifest.update(
+        scope="PA2-B experimental selective Critic LR; no hardware approval",
+        selected_protocol="PA2-B",
+        protocol_status="Seed 301 offline candidate; multi-seed/PTY/ground pending",
+        critic_rates_active_modes=PA2B_RATES,
+        validation="PA1 and PA2 provenance verified; PA2-B exact archive model bytes and rate-only differences",
+        validation_status={"git_model_blobs_and_mode_isolation": "PASS",
+                           "closed_loop_seed301": "PASS (user archive, active Critic modes)",
+                           "multi_seed": "pending", "pty": "pending", "ground": "pending"},
+    )
+    print("PA2-B FILE VALIDATION: PASS (not a rollout or hardware test)")
+    return manifest
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=ROOT)
-    p.add_argument("--protocol", choices=("PA1", "PA2"), default="PA1")
+    p.add_argument("--protocol", choices=("PA1", "PA2", "PA2-B"), default="PA1")
     args = p.parse_args()
     verify(args.root.resolve(), args.protocol)

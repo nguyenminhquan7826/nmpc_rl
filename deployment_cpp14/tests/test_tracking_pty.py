@@ -219,6 +219,14 @@ class TrackingPTY(unittest.TestCase):
       steering=True,ground=True,wide=True,yaw015=True,
       servo25=True,servo30=True,vmin025=True,vref010=True,
       full_route=True,vref020=True,mode=mode,stage31=True,vx030=True,train_transfer=True,pa2=True)
+ @unittest.skipUnless(os.environ.get('STAGE31_OUT'),'Explicit PA2-B transfer only')
+ def test_pa2b_transfer_vx030(self):
+  for mode in ('fixed','actor_adapt','critic_adapt','full_adapt'):
+   with self.subTest(mode=mode):
+    self.free_running(False,rehearsal=True,velocity80=True,
+      steering=True,ground=True,wide=True,yaw015=True,
+      servo25=True,servo30=True,vmin025=True,vref010=True,
+      full_route=True,vref020=True,mode=mode,stage31=True,vx030=True,train_transfer=True,pa2=True,pa2b=True)
  def test_ground_straight_1m(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,short_route=True,straight_1m=True)
  def test_ground_rehearsal_corrupt_after_arm(self):
@@ -235,7 +243,7 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=2)
  def test_ground_speed_hard_ceiling(self):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
- def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False,full_route=False,vref020=False,mode='fixed',stage31=False,vx030=False,train_transfer=False,pa2=False):
+ def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False,full_route=False,vref020=False,mode='fixed',stage31=False,vx030=False,train_transfer=False,pa2=False,pa2b=False):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
   period=.0392 if neutral else .041
   ref_speed=.065 if slow else .1
@@ -254,6 +262,8 @@ class TrackingPTY(unittest.TestCase):
      name={'fixed':'T02.model','actor_adapt':'T02_train_actor.model','critic_adapt':'T02_train_critic.model','full_adapt':'T02_train_full.model'}[mode]
      if pa2:
       name={'actor_adapt':'PA2_T02_actor.model','full_adapt':'PA2_T02_full.model'}.get(mode,name)
+     if pa2b:
+      name={'critic_adapt':'PA2B_T02_critic.model','full_adapt':'PA2B_T02_full.model'}.get(mode,name)
      (p/'model').write_bytes((root/'models'/name).read_bytes())
    if full_route:
     source=Path(__file__).resolve().parents[1]/'offline_validation/compact_v20_v010_20261205_141838/references/C_open_racing_v010.csv'
