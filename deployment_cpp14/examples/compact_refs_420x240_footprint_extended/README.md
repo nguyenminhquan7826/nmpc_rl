@@ -128,3 +128,22 @@ bash tools/run_figure_eight.sh full_adapt
 
 Profile giữ tham chiếu 0,20 m/s, `vx030`, cửa sổ phản hồi 80 ms và các ngưỡng
 bảo vệ Open Racing. Cần nhập `YES` rồi nhấn `r` để ARM cho từng lượt.
+
+## Tuyến B, C và D trên Pi
+
+Sau khi pull và build lại `hardware_runner`, chạy bài PTY trên Pi từ `deployment_cpp14`
+trong môi trường ảo. Chọn `COMPACT_ROUTE=B`, `C` hoặc `D` để chạy bốn mode của
+một tuyến. Bỏ biến này để chạy cả ba tuyến tuần tự.
+
+```bash
+COMPACT_ROUTE=B HARDWARE_RUNNER="$PWD/build/hardware_runner" \
+STAGE31_OUT="$PWD/offline_validation/compact_bcd_pty_$(date +%Y%m%d_%H%M%S)" \
+python tests/test_tracking_pty.py TrackingPTY.test_compact_route_four_modes -v
+```
+
+Sau khi tuyến tương ứng đạt PTY và đã xác nhận bao thân, khoảng dừng và vùng
+trống, chạy từng lượt bằng `bash tools/run_compact_route.sh B fixed`. Thay `B`
+bằng `C` hoặc `D` và `fixed` bằng mode cần thử. Script dùng bộ model T02,
+profile `vx030`, tốc độ tham chiếu 0,20 m/s, lưu log riêng cho từng lượt và
+giữ xác nhận `YES` và thao tác ARM. `C` của script này là C trong bộ extended.
+Tọa độ đặt xe nằm trong bảng hình học ở trên.

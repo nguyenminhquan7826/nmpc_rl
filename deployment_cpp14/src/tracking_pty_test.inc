@@ -66,6 +66,21 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
              std::abs(first[2]-2.335)<1e-7 &&
              std::abs(goal[4]-2.1511253331)<1e-7 && std::abs(goal[5]-1.0295809534)<1e-7,
              "Figure Eight requires compact extended route A");
+    } else if (o.ground_compact_route) {
+      struct CompactReference { std::size_t rows; double length,x,y,yaw,goal_x,goal_y; };
+      const CompactReference routes[]={
+        {1205,12.0344998202,.7161508148,.3553217923,.122338,3.3966852060,1.7139261524},
+        {1274,12.7235458594,.4781067153,2.0262208459,-.414641,3.4619862514,1.5674782762},
+        {1184,11.8277023051,1.8858088578,.6511727672,1.214487,3.2287379077,.6454661649},
+      };
+      const auto &ref=routes[o.ground_compact_route-'B'];
+      const auto &first=path.rows().front().state;
+      const auto &goal=path.rows().back().state;
+      ensure(path.rows().size()==ref.rows && std::abs(route_length-ref.length)<1e-7 &&
+             std::abs(first[4]-ref.x)<1e-7 && std::abs(first[5]-ref.y)<1e-7 &&
+             std::abs(first[2]-ref.yaw)<1e-7 &&
+             std::abs(goal[4]-ref.goal_x)<1e-7 && std::abs(goal[5]-ref.goal_y)<1e-7,
+             "Compact route does not match the selected extended reference");
     } else ensure(path.rows().size()==1444&&std::abs(route_length-14.4264934282)<1e-7&&
            std::abs(path.rows().front().state[4]-.7396091873)<1e-7&&
            std::abs(path.rows().front().state[5]-3.5855424777)<1e-7&&
@@ -76,10 +91,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     double last_delta=0,last_s=0;
     for(std::size_t i=0;i<path.rows().size();++i) {
       const auto &row=path.rows()[i];
-      if (o.ground_figure_eight)
+      if (o.ground_figure_eight || o.ground_compact_route)
         ensure(row.state[4]>=.30 && row.state[4]<=3.90 &&
                row.state[5]>=.30 && row.state[5]<=2.10 &&
-               std::abs(row.curvature)<=1.37, "Figure Eight exceeds reference envelope");
+               std::abs(row.curvature)<=1.37, "Compact route exceeds reference envelope");
       const double delta=std::atan(.25*row.curvature);
       ensure(std::abs(row.state[0]-reference_speed)<1e-9&&std::abs(row.curvature)<=1.526,
              "Open Racing reference speed or curvature outside checked profile");
@@ -1125,6 +1140,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
+         <<"\nground_compact_route="<<(o.ground_compact_route?o.ground_compact_route:'-')
          <<"\nground_figure_eight="<<o.ground_figure_eight
          <<"\nground_open_racing="<<full_route
          <<"\nrx_timing_written="<<rx_timing_written

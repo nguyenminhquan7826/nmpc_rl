@@ -160,6 +160,7 @@ struct Options {
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
   bool ground_figure_eight=false;
+  char ground_compact_route=0;
   bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false, ground_vref020=false, confirm_speed020=false;
   bool confirm_adaptive_ground = false;
   bool ground_vx_upper030 = false;
@@ -178,6 +179,12 @@ Options options(int argc, char **argv) {
     }
     if (a == "--ground-figure-eight") {
       o.ground_figure_eight=true;continue;
+    }
+    if (a == "--ground-compact-route") {
+      ensure(i+1<argc && !o.ground_compact_route, "Specify one compact route B, C or D");
+      const std::string route=argv[++i];
+      ensure(route=="B" || route=="C" || route=="D", "Expected compact route B, C or D");
+      o.ground_compact_route=route[0];continue;
     }
     if (a == "--ground-open-racing") {
       o.ground_open_racing=true;continue;
@@ -360,6 +367,9 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
+  ensure(!o.ground_compact_route || (!o.ground_figure_eight && o.ground_open_racing &&
+         o.ground_vref020 && o.duration<=100),
+         "Compact route B/C/D requires the bounded speed020 ground or PTY profile, <=100s");
   ensure(!o.ground_figure_eight || (o.ground_open_racing && o.ground_vref020 &&
          o.duration<=80), "Figure Eight requires the bounded speed020 ground or PTY profile, <=80s");
   ensure(!o.ground_vref020 || (o.ground_open_racing && o.duration<=130 &&
@@ -466,7 +476,7 @@ Options options(int argc, char **argv) {
              o.discard_ms <= 10000 && o.start_timeout > 0 &&
              o.start_timeout <= 600,
          "Invalid duration/discard/start-timeout");
-  if(o.ground_open_racing) o.tracking_pty_steps=o.ground_figure_eight?950:o.ground_vref020?1500:2600;
+  if(o.ground_open_racing) o.tracking_pty_steps=o.ground_figure_eight?950:o.ground_compact_route?1150:o.ground_vref020?1500:2600;
   if(o.ground_short_route) o.tracking_pty_steps=o.ground_straight_1m?180:(o.ground_slow_r15||o.ground_slow_r1)?140:100;
   return o;
 }

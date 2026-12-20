@@ -19,7 +19,16 @@ case "$ROUTE" in
         REF=examples/compact_refs_420x240_footprint_extended/references/A_figure_eight.csv
         X0=2.3464131852 Y0=1.0599982836 YAW0=133.78564516304723 DURATION=80
         ROUTE_FLAGS+=(--ground-figure-eight) ;;
-    *) echo "Supported routes: A, C"; exit 1 ;;
+    B|C-extended|D)
+        case "$ROUTE" in
+            B) ID=B; NAME=B_hairpin_slalom; X0=.7161508148 Y0=.3553217923 YAW0=7.009451074071466 ;;
+            C-extended) ID=C; NAME=C_open_racing; X0=.4781067153 Y0=2.0262208459 YAW0=-23.757179313063967 ;;
+            D) ID=D; NAME=D_spiral_slalom; X0=1.8858088578 Y0=.6511727672 YAW0=69.58497937350482 ;;
+        esac
+        REF="examples/compact_refs_420x240_footprint_extended/references/$NAME.csv"
+        DURATION=100
+        ROUTE_FLAGS+=(--ground-compact-route "$ID") ;;
+    *) echo "Supported routes: A, B, C (legacy), C-extended, D"; exit 1 ;;
 esac
 
 ADAPTIVE=()
@@ -77,6 +86,7 @@ echo "======================================"
 echo "Controller: $MODE | Route: $ROUTE"
 echo "Model: $MODEL"
 echo "Output: $OUT"
+echo "Start pose (m, deg): X=$X0 Y=$Y0 yaw=$YAW0"
 echo "Reference speed: 0.2 m/s"
 echo "NMPC constraints: x2"
 echo "Prediction vx upper: $VX_UPPER m/s"
