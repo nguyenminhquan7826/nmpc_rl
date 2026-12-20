@@ -102,3 +102,29 @@ mặt đất opt-in riêng, kiểm tra reference/manifest, start pose, footprint
 curvature, giữ giới hạn tốc độ/servo/watchdog/STOP. Chạy PTY cho từng tuyến trước;
 đo thân xe, bán kính thực, khoảng dừng và xác nhận servo hồi tâm. Không tự động
 chạy nối tiếp bốn mode.
+
+## Tuyến A trên Pi
+
+Build lại `hardware_runner` trước khi dùng profile A. Ví dụ từ `deployment_cpp14`:
+
+```bash
+cmake --build build --target hardware_runner -j2
+HARDWARE_RUNNER="$PWD/build/hardware_runner" \
+STAGE31_OUT="$PWD/offline_validation/figure_eight_pty_$(date +%Y%m%d_%H%M%S)" \
+python3 tests/test_tracking_pty.py TrackingPTY.test_figure_eight_four_modes -v
+```
+
+Bài PTY dùng cổng nối tiếp ảo. Trước lượt xe thật, kiểm tra bao thân, quãng dừng,
+khu vực thử kín và nút ngắt nguồn. Đặt điểm odometry của xe tại X = 2,3464 m,
+Y = 1,0600 m, yaw = 133,79° theo sơ đồ. Mỗi lệnh dùng model T02 tương ứng và log
+riêng. Chạy `fixed` trước, đưa xe về cùng tư thế sau mỗi lượt.
+
+```bash
+bash tools/run_figure_eight.sh fixed
+bash tools/run_figure_eight.sh actor_adapt
+bash tools/run_figure_eight.sh critic_adapt
+bash tools/run_figure_eight.sh full_adapt
+```
+
+Profile giữ tham chiếu 0,20 m/s, `vx030`, cửa sổ phản hồi 80 ms và các ngưỡng
+bảo vệ Open Racing. Cần nhập `YES` rồi nhấn `r` để ARM cho từng lượt.

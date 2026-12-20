@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+mode="${1:-fixed}"
+case "$mode" in
+    fixed) model=T02 ;;
+    actor_adapt) model=T02_train_actor ;;
+    critic_adapt) model=T02_train_critic ;;
+    full_adapt) model=T02_train_full ;;
+    *) echo "Usage: bash tools/run_figure_eight.sh [fixed|actor_adapt|critic_adapt|full_adapt]" >&2; exit 2 ;;
+esac
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec bash "$script_dir/run_open_racing.sh" "$mode" "models/$model.model" \
+    "hardware_runs/figure_eight_${mode}_$(date +%Y%m%d_%H%M%S)" vx030 A

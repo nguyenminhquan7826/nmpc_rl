@@ -58,7 +58,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
   if(full_route) {
-    ensure(path.rows().size()==1444&&std::abs(route_length-14.4264934282)<1e-7&&
+    if (o.ground_figure_eight) {
+      const auto &first=path.rows().front().state;
+      const auto &goal=path.rows().back().state;
+      ensure(path.rows().size()==967 && std::abs(route_length-9.6574969468)<1e-7 &&
+             std::abs(first[4]-2.3464131852)<1e-7 && std::abs(first[5]-1.0599982836)<1e-7 &&
+             std::abs(first[2]-2.335)<1e-7 &&
+             std::abs(goal[4]-2.1511253331)<1e-7 && std::abs(goal[5]-1.0295809534)<1e-7,
+             "Figure Eight requires compact extended route A");
+    } else ensure(path.rows().size()==1444&&std::abs(route_length-14.4264934282)<1e-7&&
            std::abs(path.rows().front().state[4]-.7396091873)<1e-7&&
            std::abs(path.rows().front().state[5]-3.5855424777)<1e-7&&
            std::abs(path.rows().front().state[2]+.0178784693)<1e-7&&
@@ -68,6 +76,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     double last_delta=0,last_s=0;
     for(std::size_t i=0;i<path.rows().size();++i) {
       const auto &row=path.rows()[i];
+      if (o.ground_figure_eight)
+        ensure(row.state[4]>=.30 && row.state[4]<=3.90 &&
+               row.state[5]>=.30 && row.state[5]<=2.10 &&
+               std::abs(row.curvature)<=1.37, "Figure Eight exceeds reference envelope");
       const double delta=std::atan(.25*row.curvature);
       ensure(std::abs(row.state[0]-reference_speed)<1e-9&&std::abs(row.curvature)<=1.526,
              "Open Racing reference speed or curvature outside checked profile");
@@ -1113,6 +1125,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route
+         <<"\nground_figure_eight="<<o.ground_figure_eight
          <<"\nground_open_racing="<<full_route
          <<"\nrx_timing_written="<<rx_timing_written
          <<"\nrx_timing_events="<<rx_timing_count

@@ -9,6 +9,19 @@ MODE="${1:-fixed}"
 MODEL="${2:-hardware_inputs_stage34/Original_V20.model}"
 OUT="${3:-hardware_runs/open_racing_${MODE}_$(date +%Y%m%d_%H%M%S)}"
 
+ROUTE="${5:-C}"
+ROUTE_FLAGS=()
+case "$ROUTE" in
+    C)
+        REF=offline_validation/compact_v20_v010_20261205_141838/references/C_open_racing_v020.csv
+        X0=0.7396091873 Y0=3.5855424777 YAW0=-1.024360835 DURATION=130 ;;
+    A)
+        REF=examples/compact_refs_420x240_footprint_extended/references/A_figure_eight.csv
+        X0=2.3464131852 Y0=1.0599982836 YAW0=133.78564516304723 DURATION=80
+        ROUTE_FLAGS+=(--ground-figure-eight) ;;
+    *) echo "Supported routes: A, C"; exit 1 ;;
+esac
+
 ADAPTIVE=()
 PROFILE="${4:-vx024}"
 PREDICTION=()
@@ -24,7 +37,7 @@ if [[ "$MODE" == all ]]; then
     for trial_mode in fixed actor_adapt critic_adapt full_adapt; do
         echo
         echo "Place the stopped vehicle at the Open Racing start for $trial_mode."
-        bash "$SCRIPT_DIR/run_open_racing.sh" "$trial_mode" "$MODEL" "$OUT/$trial_mode" "$PROFILE"
+        bash "$SCRIPT_DIR/run_open_racing.sh" "$trial_mode" "$MODEL" "$OUT/$trial_mode" "$PROFILE" "$ROUTE"
         summary="$OUT/$trial_mode/summary.txt"
         for expected in reason=completed route_goal_reached=1 tracking_missed_slots=0 stop_ack=1 stationary_confirmed=1; do
             if ! grep -Fxq "$expected" "$summary"; then
@@ -61,7 +74,7 @@ if ! "$PLOT_PYTHON" -c 'import matplotlib, numpy'; then
 fi
 
 echo "======================================"
-echo "Controller: $MODE"
+echo "Controller: $MODE | Route: $ROUTE"
 echo "Model: $MODEL"
 echo "Output: $OUT"
 echo "Reference speed: 0.2 m/s"
@@ -80,14 +93,14 @@ RC=0
 ./build/hardware_runner \
  --model "$MODEL" \
  --settings hardware_inputs_v20_timing/hardware_sign_corrected.settings \
- --reference offline_validation/compact_v20_v010_20261205_141838/references/C_open_racing_v020.csv \
+ --reference "$REF" \
  --output "$OUT" \
  --device /dev/ttyACM0 \
  --mode "$MODE" \
  --seed 0 \
- --x0 0.7396091873 \
- --y0 3.5855424777 \
- --yaw0-deg -1.024360835 \
+ --x0 "$X0" \
+ --y0 "$Y0" \
+ --yaw0-deg "$YAW0" \
  --tracking-ground-test \
  --confirm-clear-ground-cutoff-ready \
  --confirm-speed020-preflight \
@@ -102,7 +115,8 @@ RC=0
  --ground-servo30-yaw2x \
  --ground-vmin025 \
  --ground-vref020 \
- --duration 130 || RC=$?
+ "${ROUTE_FLAGS[@]}" \
+ --duration "$DURATION" || RC=$?
 
 # The runner has exited; never render plots in the NMPC control loop.
 # Retain partial logs/plots even when the run stopped on a guard.
