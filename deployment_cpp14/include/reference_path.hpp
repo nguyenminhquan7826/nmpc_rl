@@ -12,6 +12,7 @@ public:
   static ReferencePath load_csv(const std::string &file);
   void validate_cad(double min_speed, double max_speed, double wheelbase,
                     double steering_limit) const;
+  void use_cg_heading(double lr);
   void append_tail(double length);
   std::vector<double> interpolate(double s, bool stop_at_end = false) const;
   double curvature(double s) const;

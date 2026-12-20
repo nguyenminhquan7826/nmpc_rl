@@ -1,5 +1,7 @@
 # Pi 5 C++14 deployment components
 
+[Stage39 – Ước lượng trạng thái tại tâm tag, kiểm tra PTY và so sánh AprilTag](GROUND_ESTIMATOR.md)
+
 `telemetry_rx` remains RX-only. The new `hardware_runner` connects real TEL2
 odometry to native four-mode NMPC and guarded STM32 commands. It defaults to
 shadow (no TX, no learning from unapplied commands); `--drive` is explicit.

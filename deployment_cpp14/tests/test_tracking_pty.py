@@ -255,6 +255,7 @@ class TrackingPTY(unittest.TestCase):
     settings.write_bytes((inputs/'hardware_sign_corrected.settings').read_bytes())
     if vx030:
      (p/'model').write_bytes((root/'hardware_inputs_stage34/Original_V20.model').read_bytes())
+   estimator=os.environ.get('STATE_ESTIMATOR','legacy') if figure_eight or compact_route else 'legacy'
    if full_route:
     source=Path(__file__).resolve().parents[1]/'offline_validation/compact_v20_v010_20261205_141838/references/C_open_racing_v010.csv'
     if vref020:source=source.with_name('C_open_racing_v020.csv')
@@ -268,6 +269,21 @@ class TrackingPTY(unittest.TestCase):
     route_s=[float(r['s_m']) for r in route_rows]
     route_yaw=[float(r['psi_ref_rad']) for r in route_rows]
     route_k=[float(r['kappa_1_per_m']) for r in route_rows]
+    if estimator!='legacy':
+     # Generate ideal rear encoder travel and body yaw from CG positions.
+     # Use successive XY chords, independently of the C++ reference conversion.
+     lr=.119047619047619
+     body=[route_yaw[0]]; rear=[0.]
+     for a,b in zip(route_rows,route_rows[1:]):
+      dx=float(b['X_ref_m'])-float(a['X_ref_m'])
+      dy=float(b['Y_ref_m'])-float(a['Y_ref_m'])
+      h=body[-1]
+      turn=2*math.atan2(dy*math.cos(h)-dx*math.sin(h),2*lr+dx*math.cos(h)+dy*math.sin(h))
+      body.append(h+turn)
+      rear.append(rear[-1]+dx*math.cos(h+turn/2)+dy*math.sin(h+turn/2))
+     route_k=[(body[min(i+1,len(body)-1)]-body[max(i-1,0)])/
+              (rear[min(i+1,len(body)-1)]-rear[max(i-1,0)]) for i in range(len(body))]
+     route_yaw,route_s=body,rear
     def interp(values,s):
      i=max(0,min(len(route_s)-2,bisect.bisect_right(route_s,s)-1))
      a=max(0.,min(1.,(s-route_s[i])/(route_s[i+1]-route_s[i])))
@@ -295,6 +311,7 @@ class TrackingPTY(unittest.TestCase):
    if vref020:transport.append('--ground-vref020')
    elif vref010:transport.append('--ground-vref010')
    if compact_route:transport+=['--ground-compact-route',compact_route]
+   if estimator!='legacy':transport+=['--ground-estimator',estimator]
    if figure_eight:transport.append('--ground-figure-eight')
    if vx030:transport.append('--ground-vx-upper030')
    if curve_startup:transport.append('--ground-curve-startup')
@@ -370,7 +387,7 @@ class TrackingPTY(unittest.TestCase):
      now=time.monotonic()
      if next_tel is not None and now>=next_tel:
       seq+=1;ms+=40;next_tel+=period
-      if rehearsal and not key_sent and seq>=7:
+      if rehearsal and not key_sent and seq>=(32 if estimator=='ekf-imu' else 7):
        self.assertEqual(actions,['STOP'])
        os.write(keys[0],b'r');key_sent=True
       reported=.02 if motion and 'RUN' in actions and armed else speed
@@ -474,7 +491,8 @@ class TrackingPTY(unittest.TestCase):
      self.assertGreaterEqual(int(summary['rx_timing_events']),len(trace))
      self.assertEqual(summary['route_goal_reached'],'1')
      self.assertEqual(summary['reason'],'completed')
-     self.assertGreaterEqual(float(summary['full_route_progress_m']),route_s[-1]-.031)
+     self.assertEqual(summary['state_estimator'],estimator)
+     self.assertGreaterEqual(float(summary['full_route_progress_m']),float(route_rows[-1]['s_m'])-.031)
      if compact_route:
       self.assertEqual(summary["ground_compact_route"],compact_route)
       self.assertEqual(summary["tracking_missed_slots"],"0")
@@ -585,6 +603,9 @@ class TrackingPTY(unittest.TestCase):
      with (p/'out/tracking_velocity.csv').open() as f:vel={r['packet_seq']:r for r in csv.DictReader(f)}
      with (p/'out/tracking_control.csv').open() as f:controls=list(csv.DictReader(f))
      self.assertEqual(len(controls),steps)
+     if estimator!='legacy':
+      self.assertGreater(max(abs(float(c['state1'])) for c in controls),.015)
+      self.assertGreater(max(abs(float(c['reference1'])) for c in controls),.015)
      self.assertEqual(summary['bench_steering_enabled'],str(int(steering)))
      if steering and not ground:self.assertTrue(any(int(r['servo_request'])!=75 for r in controls))
      if ground:

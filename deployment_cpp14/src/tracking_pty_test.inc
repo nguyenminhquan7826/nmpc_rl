@@ -174,7 +174,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const char *source=o.tracking_ground_test?"ground_encoder_imu_odometry":
       o.ground_rehearsal?"synthetic_ground_pty":bench?"raised_wheel_encoder":
       hil?"virtual_hil":neutral?"physical_neutral":"synthetic_pty";
-  states<<"host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,physical_vx,physical_r,reported_servo,reported_pwm,reported_ticks\n";
+  states<<"host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,physical_vx,physical_r,reported_servo,reported_pwm,reported_ticks,physical_vy,raw_x,raw_y,raw_yaw,raw_r,cg_x,cg_y,ax_cg,ay_cg\n";
   controls<<"host_s,source,proposal_index,planned_seq,packet_seq,enc_ms,imu_ms,success,reached,clipped,progress,cte,solve_ms,attempts,solver_status,max_violation,proposal_ms,speed_request,servo_request";
   for (const auto &name:{"state","reference","error","Q","R","P","control","applied"})
     for (int j=0;j<(std::string(name)=="R"||std::string(name)=="control"||std::string(name)=="applied"?2:6);++j)
@@ -256,6 +256,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   odom_cfg.yaw0=o.yaw?o.yaw0:initial[2];
   odom_cfg.max_speed=speed020?.30:.20;
   Odometry odom(odom_cfg);
+  const auto vehicle=field(config,"model",9);
+  GroundEstimator observer(o.estimator,vehicle,integer(config,"servo_sign",-1,1));
+  auto guard_path=path;
+  if (o.estimator!="legacy") guard_path.use_cg_heading(vehicle[5]);
+  double cg_progress=path.start(), cg_cte=0;
   auto origin=Clock::now();
   auto now=[&](){return seconds(origin);};
   enum class WirePhase { Sync, WaitHealthy, ArmAck, PostArm, Active, FaultAck, FaultSettling, Done };
@@ -596,11 +601,18 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
     }
     const bool accepted_sample=odom.update(t,status);
-    const auto &observed=odom.pose();
+    const auto &raw_pose=odom.pose();
+    if (accepted_sample && !observer.update(t,raw_pose,wire==WirePhase::WaitHealthy)) {
+      fail("ground_estimator_invalid");return;
+    }
+    const auto &observed=observer.pose();
     states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<accepted_sample<<','<<status<<','<<observed.x<<','<<observed.y
           <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
-          <<','<<t.pwm<<','<<t.total_ticks<<'\n';
+          <<','<<t.pwm<<','<<t.total_ticks<<','<<observed.vy
+          <<','<<raw_pose.x<<','<<raw_pose.y<<','<<raw_pose.yaw<<','<<raw_pose.r
+          <<','<<observer.kinematic().x<<','<<observer.kinematic().y
+          <<','<<observer.ax()<<','<<observer.ay()<<'\n';
     if (!accepted_sample) {
       if(use_v80) estimator.clear();
       odometry_status=status;
@@ -678,9 +690,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
     }
     last_sample=now();
-    const auto &pose=odom.pose();
+    const auto &pose=observer.pose();
     if(full_route) {
-      if(!ground_reference_pose_ok(path,pose,full_progress,full_cte)) {
+      if(!ground_reference_pose_ok(guard_path,pose,full_progress,full_cte) ||
+         (o.estimator!="legacy" && !ground_reference_pose_ok(
+             guard_path,observer.kinematic(),cg_progress,cg_cte))) {
         events<<now()<<",ground_reference_corridor_fault,"<<t.sequence<<",s="<<full_progress
               <<",travel="<<pose.travel<<",x="<<pose.x<<",y="<<pose.y<<'\n';
         events.flush();fail("ground_odometry_envelope");return;
@@ -717,7 +731,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             t.total_ticks==bench_stop_last.total_ticks;
           const bool zero_output=t.enc_interval_ms>0&&t.enc_interval_ms<=100&&
             t.speed==0&&t.delta_ticks==0&&t.pwm==0&&t.servo_deg==75&&
-            std::abs(pose.r)<=.1;
+            std::abs(raw_pose.r)<=.1;
           bench_stop_stable=zero_window&&zero_output?bench_stop_stable+1:0;
           bench_stop_last=t;bench_stop_have_sample=true;
           events<<now()<<",bench_stop_count_sample,"<<t.sequence<<','<<bench_stop_stable<<'\n';
@@ -730,10 +744,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       fail("neutral_motion_or_output");return;
     }
     if (wire==WirePhase::WaitHealthy && after(t)) {
-      if (!aligned(pose)||pose.vx>.02||std::abs(pose.r)>.1||
+      if (!aligned(pose)||pose.vx>.02||std::abs(raw_pose.r)>.1||
           t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
+      if (!observer.ready()) return;
       if (sync_guard && neutral_ready_samples<3) {
         ++neutral_ready_samples;
         if (neutral_ready_samples<3) return;
@@ -999,7 +1014,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
       if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
         if(full_route) {
-          const auto &p=odom.pose();
+          const auto &p=observer.pose();
           const auto &goal=path.rows().back().state;
           route_goal_reached=(session.reached()||flow.proposal().reached)&&
              full_progress>=path.end()-.03-1e-8&&full_cte<=.02&&
@@ -1116,7 +1131,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     rx_timing_written=bool(timing_log);
   }
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
-  summary<<"test_only=1\nmode="<<o.mode
+  summary<<"state_estimator="<<o.estimator
+         <<"\nrear_to_cg_m="<<vehicle[5]
+         <<"\nimu_offset_x_m="<<GroundEstimator::imu_x
+         <<"\nimu_offset_y_m="<<GroundEstimator::imu_y
+         <<"\naccel_updates="<<observer.accel_updates()
+         <<"\naccel_bias_x="<<observer.bias_x()<<"\naccel_bias_y="<<observer.bias_y()
+         <<"\ntest_only=1\nmode="<<o.mode
          <<"\nadaptive_ground="<<o.confirm_adaptive_ground
          <<"\nstate_source="<<source
          <<"\nlogged_proposals="<<logged_proposals
@@ -1166,8 +1187,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_route_length_m="<<((short_route||full_route)?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
-         <<"\nfinal_odom_x_m="<<odom.pose().x
-         <<"\nfinal_odom_y_m="<<odom.pose().y
+         <<"\nfinal_odom_x_m="<<observer.pose().x
+         <<"\nfinal_odom_y_m="<<observer.pose().y
          <<"\nfinal_odom_travel_m="<<odom.pose().travel
          <<"\nground_test="<<o.tracking_ground_test
          <<"\nground_rehearsal="<<o.ground_rehearsal

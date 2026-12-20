@@ -5,7 +5,7 @@
 #include <chrono>
 namespace deployment {
 std::vector<double> HardwareSession::state(const Pose &p) const {
-  std::vector<double> x{p.vx, 0, p.yaw, p.r, p.x, p.y};
+  std::vector<double> x{p.vx, p.vy, p.yaw, p.r, p.x, p.y};
   for (double v : x)
     ensure(std::isfinite(v), "Invalid real state");
   return x;
@@ -13,7 +13,7 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
                                  unsigned seed, bool bench_command_constraint,
-                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30, bool adaptive_pty_rehearsal)
+                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30, bool adaptive_pty_rehearsal, bool cg_reference)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
       bench_speed_limit_(bench_speed_limit),
       bench_command_constraint_(bench_command_constraint),
@@ -83,6 +83,7 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                      limits_.max_steering);
   end_ = path_.end();
   path_.append_tail(.2);
+  if (cg_reference) path_.use_cg_heading(p[5]);
   auto x = path_.rows().front().state;
   std::vector<double> initial(x.begin(), x.end());
   previous_ = {drag_, 0};

@@ -16,7 +16,7 @@ struct Telemetry {
 };
 std::uint16_t crc16(const std::string& text);
 bool parse(const std::string& line,Telemetry& packet,std::string& error);
-struct Pose { double x=0,y=0,yaw=0,vx=0,r=0,travel=0; };
+struct Pose { double x=0,y=0,yaw=0,vx=0,r=0,travel=0,vy=0; };
 struct Config {
     double x0=0,y0=0,yaw0=0;
     double metres_per_count=2*pi*.0325/(11*4*19*(38./13.));

@@ -31,6 +31,14 @@ case "$ROUTE" in
     *) echo "Supported routes: A, B, C (legacy), C-extended, D"; exit 1 ;;
 esac
 
+STATE_ESTIMATOR="${STATE_ESTIMATOR:-legacy}"
+case "$STATE_ESTIMATOR" in
+    legacy) ;;
+    cg|ekf|ekf-imu)
+        [[ "$ROUTE" != C && "${4:-}" == vx030 ]] || { echo "Requires compact A-D vx030"; exit 1; }
+        ROUTE_FLAGS+=(--ground-estimator "$STATE_ESTIMATOR") ;;
+    *) echo "Expected legacy, cg, ekf or ekf-imu"; exit 1 ;;
+esac
 ADAPTIVE=()
 PROFILE="${4:-vx024}"
 PREDICTION=()
@@ -91,7 +99,13 @@ echo "Reference speed: 0.2 m/s"
 echo "NMPC constraints: x2"
 echo "Prediction vx upper: $VX_UPPER m/s"
 echo "Measured window guard: 0.24 m/s; raw guard: 0.25 m/s"
-echo "Velocity estimator: Stage36"
+echo "Velocity estimator: Stage36 | State estimator: $STATE_ESTIMATOR"
+if [[ "$STATE_ESTIMATOR" == ekf-imu ]]; then
+    echo "Requires gravity-free m/s² in body axes (+X forward, +Y left), IMU 10 cm back/right."
+    read -r -p "Verified these acceleration axes and units? Type YES: " VERIFIED
+    [[ "$VERIFIED" == YES ]] || exit 1
+    ROUTE_FLAGS+=(--confirm-body-accel)
+fi
 echo "======================================"
 
 echo "Check steering, transmission, servo power,"

@@ -1,4 +1,5 @@
 #include "hardware_session.hpp"
+#include "ground_estimator.hpp"
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"
 #include "tracking_bench_guard.hpp"
@@ -151,6 +152,8 @@ public:
 };
 
 struct Options {
+  std::string estimator="legacy";
+  bool confirm_body_accel=false;
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false, tracking_neutral_preflight = false;
@@ -176,6 +179,16 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--confirm-adaptive-ground") {
       o.confirm_adaptive_ground=true;continue;
+    }
+    if (a == "--confirm-body-accel") {
+      o.confirm_body_accel=true;continue;
+    }
+    if (a == "--ground-estimator") {
+      ensure(i+1<argc && o.estimator=="legacy", "Specify one ground estimator");
+      o.estimator=argv[++i];
+      ensure(o.estimator=="cg" || o.estimator=="ekf" || o.estimator=="ekf-imu",
+             "Expected cg, ekf or ekf-imu");
+      continue;
     }
     if (a == "--ground-figure-eight") {
       o.ground_figure_eight=true;continue;
@@ -367,6 +380,11 @@ Options options(int argc, char **argv) {
   ensure(!o.ground_curve_startup || ((o.ground_arc_r15||o.ground_arc_r1||o.ground_arc_r08) && o.ground_steering_20deg &&
          (o.tracking_ground_test||o.ground_rehearsal) && o.bench_velocity80 && o.bench_steering),
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
+  ensure(o.confirm_body_accel==(o.tracking_ground_test && o.estimator=="ekf-imu"),
+         "Physical ekf-imu requires --confirm-body-accel for verified gravity-free body acceleration");
+  ensure(o.estimator=="legacy" || ((o.ground_compact_route || o.ground_figure_eight) &&
+         o.ground_vx_upper030 && o.bench_velocity80),
+         "CG estimators require bounded A-D vx030 with V80");
   ensure(!o.ground_compact_route || (!o.ground_figure_eight && o.ground_open_racing &&
          o.ground_vref020 && o.duration<=100),
          "Compact route B/C/D requires the bounded speed020 ground or PTY profile, <=100s");
@@ -602,7 +620,7 @@ int main(int argc, char **argv) {
         o.ground_vref020 && !o.tracking_ground_test &&
         !o.tracking_raised_bench && !o.drive &&
         o.device.compare(0,9,"/dev/pts/")==0) ||
-        o.confirm_adaptive_ground));
+        o.confirm_adaptive_ground), o.estimator!="legacy");
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");

@@ -184,6 +184,26 @@ void ReferencePath::validate_cad(double min_speed, double max_speed, double whee
     ensure(close(r.time - rows_[0].time, elapsed, 1e-5, 1e-5), "CAD time inconsistent with speed");
   }
 }
+// Call on a validated tangent-heading CAD path, after adding any tail.
+// If G follows the curve, the rear axle has no lateral velocity precisely
+// when d(psi_body)/ds = sin(tangent-psi_body)/lr. Keep XY and arc length.
+void ReferencePath::use_cg_heading(double lr) {
+  ensure(!rows_.empty() && std::isfinite(lr) && lr>0, "Invalid CG reference");
+  double psi=rows_.front().state[2], tangent=psi, s=start();
+  for (auto &row : rows_) {
+    auto &x=row.state;
+    const double ds=row.s-s, mid=psi+.5*ds*std::sin(tangent-psi)/lr;
+    psi+=ds*std::sin(.5*(tangent+x[2])-mid)/lr;
+    tangent=x[2]; s=row.s;
+    const double v=x[0], beta=tangent-psi;
+    ensure(std::abs(x[1])<1e-8 && std::abs(beta)<.6, "Invalid CG sideslip reference");
+    x[0]=v*std::cos(beta);
+    x[1]=v*std::sin(beta);
+    x[2]=psi;
+    x[3]=x[1]/lr;
+  }
+}
+
 void ReferencePath::append_tail(double length) {
   ensure(std::isfinite(length) && length > 0, "Invalid tail length");
   std::vector<double> ds;

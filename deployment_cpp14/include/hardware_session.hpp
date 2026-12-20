@@ -43,7 +43,7 @@ public:
                   bool bench_command_constraint = false,
                   bool bench_allow_steering = false, bool wide_steering = false,
                   double bench_speed_limit = .10, bool servo25 = false, bool servo30 = false,
-                  bool adaptive_pty_rehearsal = false);
+                  bool adaptive_pty_rehearsal = false, bool cg_reference = false);
   // Initialize the first tracking solve from the last acknowledged startup
   // request, rather than pretending the vehicle was already tracking.
   void initialize_tracking(const Pose &p, const StartupHandoff &handoff);
