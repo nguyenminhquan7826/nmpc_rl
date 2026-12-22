@@ -1,3 +1,80 @@
+# Bàn giao vận hành RL–NMPC và AprilTag
+
+**Đọc phần này trước.** Nhánh đang dùng là `experimental_deployment` (dấu gạch dưới). Mốc code nhập tay là `d203bbd`. Người vận hành chọn đọc AprilTag rồi nhập tư thế đầu bằng CMD. Camera ghi chuyển động để đánh giá độc lập. Pi dùng encoder và IMU khi chạy. Các ghi chú nghiên cứu từ 15/12/2026 ở cuối file là lịch sử.
+
+## Việc cần làm ngay
+
+Trên Pi, build bản nhập tay rồi chạy PTY cho bộ ước lượng và quỹ đạo sắp thử. Lượt thực tế tiếp theo đề xuất là **A / fixed / cg**. Ghi đồng thời camera và Pi, kiểm tra tư thế đầu trong hai log rồi mới mở rộng sang bốn mode. Chưa có log xe thật xác nhận phiên bản nhập tay. Người vận hành trực tiếp đặt xe, xác nhận sân trống, ngắt khẩn cấp và ARM.
+
+## Vận hành từ đầu đến cuối
+
+**1. Trên Pi**, từ checkout của dự án, cập nhật và kiểm tra. Nếu máy còn ở tên nhánh cũ, lệnh fetch dưới đây lấy đích danh nhánh mới trước khi chuyển nhánh.
+
+```bash
+cd ~/Documents/nmpc_rl/deployment_cpp14
+git fetch origin refs/heads/experimental_deployment:refs/remotes/origin/experimental_deployment
+git switch experimental_deployment
+git merge --ff-only origin/experimental_deployment
+source .venv/bin/activate
+cmake -S . -B build -DBUILD_FIXED_NMPC=ON
+cmake --build build --target hardware_runner -j2
+(cd build && ctest -R tag_start_pty --output-on-failure)
+bash tools/check_ground_estimator.sh cg A
+```
+
+**2. Trên máy camera**, mở PowerShell trong repo `workingdattran/Apriltag-calibration`, tại thư mục có main.py. Dùng môi trường Python của camera. IP dưới đây là địa chỉ Pi ở các lần trước.
+
+```powershell
+scp pi@192.168.1.139:/home/pi/Documents/nmpc_rl/deployment_cpp14/tools/manual_camera.py .
+python manual_camera.py A
+```
+
+Đặt tâm tag 0 gần điểm đầu. Trong ALIGN, đọc ba số ổn định **dX, dY (cm), dYaw (độ)**. Quy ước là tham chiếu trừ xe, yaw dương ngược chiều kim đồng hồ. Script dùng YAML tạm, tắt UDP. Tâm tag là điểm đánh giá, offset tới điểm đo bằng 0. Tag xe và tag chuẩn cùng cao độ nên hiệu chỉnh chiều cao tương đối bằng 0.
+
+**3. Nhập trên Pi**, dùng dấu chấm thập phân. Đây là ví dụ từ một lượt cũ, thay cả ba số sau mỗi lần đặt xe.
+
+```bash
+python tools/start.py A check +1.62 -0.37 +1.07
+python tools/start.py A fixed +1.62 -0.37 +1.07
+```
+
+Lệnh check chỉ tính tọa độ. Với ví dụ trên, Pi phải in X0 = 2,33021 m, Y0 = 1,06370 m, yaw0 = 132,716°. Bắt đầu ghi trên cửa sổ camera bằng R trước khi xe di chuyển. Xác nhận YES và nhấn r ở Pi khi sẵn sàng. Nhấn F ở camera để lưu CSV và ảnh cuối lượt. Nếu xe xê dịch sau khi đọc số, đo lại. Giới hạn nhập tay hiện tại là khoảng cách XY tổng 3 cm và góc 3°. Tùy chọn `--ey 2` nghĩa là lệch trái 2 cm theo hướng chạy, giả sử sai lệch dọc và yaw đều bằng 0.
+
+Dùng cùng chữ A/B/C/D trên hai máy. Mỗi lệnh chạy một mode. Thay fixed bằng actor_adapt, critic_adapt hoặc full_adapt. Mặc định là cg. Muốn so sánh EKF, thêm `STATE_ESTIMATOR=ekf` trước lệnh và giữ nguyên bộ ước lượng trong một nhóm so sánh bốn mode. Mode lần lượt dùng T02, T02_train_actor, T02_train_critic, T02_train_full trong thư mục models. Điểm đầu A trong hệ Pi là (2,346413 m, 1,059998 m), yaw 133,786°. Trên camera, thư mục csv dùng cùng gốc, còn csv_480x240 dịch (+0,475 m, −0,015 m). Hiệu số nhập tay đã triệt tiêu phép dịch này.
+
+**4. Lưu bằng chứng từng lượt.** Pi in đường dẫn hardware_runs và archive .tar.gz. Ghi tên archive cùng tên CSV và PNG camera trong runs, route, mode, estimator, ba số đã nhập và lần thử. Giữ cả lượt lỗi và lượt chạy lại. Dùng PowerShell để lấy archive theo đường dẫn thực, ví dụ với biến sau.
+
+```powershell
+$run = Read-Host "Ten file .tar.gz Pi vua in"
+scp "pi@192.168.1.139:/home/pi/Documents/nmpc_rl/deployment_cpp14/hardware_runs/$run" "$env:USERPROFILE/Downloads/"
+```
+
+Trong summary.txt kiểm tra initial_pose_source=manual, initial_x_m, initial_y_m, initial_yaw_rad, initial_ey_m, reason, route_goal_reached, tracking_transitions, tracking_missed_slots, stop_ack và stationary_confirmed. tracking_control.csv chứa trạng thái và tham chiếu NMPC. tracking_states.csv chứa odometry theo gói TEL. events.csv, rx_timing.csv, rx.log và tx.log phục vụ chẩn đoán.
+
+## Đã kiểm tra và giới hạn bằng chứng
+
+- Mô phỏng Python evaluate_controller_modes mặc định lệch trái 5 cm, yaw đúng cho cả bốn mode. Khởi tạo tay ngoài thực nghiệm lấy số đo riêng của từng lượt.
+- Code trước 5ffd765 tích phân encoder ở trục sau và đưa vy=0 vào NMPC. CG dùng encoder động cơ qua vi sai sau, lr mô hình 0,11905 m và vy xấp xỉ lr × r. Trạng thái theo thứ tự vx, vy, yaw, r, X, Y. Bộ mới hiệu chỉnh cả yaw và vận tốc tham chiếu tại trọng tâm.
+- Replay lượt Pi 171946 với camera 172054 trên A, sau căn thời gian và tư thế đầu, có 1.299 mẫu camera. RMSE vị trí Pi–camera lần lượt là 15,92 cm (legacy), 6,00 cm (cg), 5,85 cm (ekf), 5,86 cm (ekf-imu). Chỉ tiêu này đo độ khớp định vị của một lượt cũ. Để đánh giá khả năng bám, dùng CTE camera với quỹ đạo.
+- Mô phỏng vòng kín lý tưởng đã hoàn thành A–D × bốn mode với cg và ekf sau một lượt EKF chạy lại. PTY toàn tuyến trên cloud từng dừng do timing. Bản nhập tay d203bbd đã qua ba bài kiểm tra gồm hợp đồng estimator, PTY có nhập tay và CLI. Đã kiểm tra ánh xạ lệnh cho 16 tổ hợp bằng dry run.
+
+## Vấn đề mở và tiêu chí kết luận
+
+| Việc | Bằng chứng cần thu / cách xử lý |
+|---|---|
+| Xác nhận mốc đo | Đo thực khoảng cách trục sau đến tâm tag. Kiểm tra camera ở nhiều điểm cả X và Y trên mặt phẳng tag. Khoảng cách các mốc chuẩn và kích thước vùng chạy là hai đại lượng khác nhau. |
+| Xác minh nhập tay trên xe thật | So sánh tư thế camera lúc đứng yên với summary sau đổi gốc. Kiểm tra dấu cả ba thành phần. Khi báo sai số đầu lượt, giữ nguyên phép đăng ký tọa độ đã hiệu chuẩn. |
+| Đối chiếu odometry khi chạy | Đồng bộ thời gian camera/Pi theo yaw hoặc sự kiện chung, ghi rõ khoảng mẫu hợp lệ và cách căn. Với đường số 8 dùng tiến độ dọc đường để phân biệt nhánh tại giao điểm. Báo riêng RMSE vị trí và mean/max tuyệt đối của CTE theo cm. |
+| Kiểm tra IMU lệch tâm | Vị trí khai báo là lùi 10 cm, phải 10 cm. Trước khi dùng ekf-imu, xác minh TEL2 ax/ay theo trục thân X trước, Y trái, đơn vị m/s² và đã loại trọng lực. |
+| Lượt chạy dừng sớm | D từng có full_adapt dừng ground_odometry_envelope và các lần chạy lại thành công. Kiểm tra thời điểm lỗi với tiến độ, XY, yaw, CTE và timing. Chưa đủ dữ liệu để quy nguyên nhân cho critic. Không nới ngưỡng chỉ để chạy hết. |
+| Đánh giá bốn mode | Ghi số lần hoàn thành trên tổng số lần thử, độ dài đã chạy và mean/max CTE camera. So sánh cùng route, estimator và điều kiện đầu tương đương. Lượt dừng sớm cần ghi rõ đoạn đường chung. Thứ hạng các mode phải rút ra từ dữ liệu. |
+
+Các điểm vào mã chính gồm tools/start.py (CMD), tools/manual_camera.py (hiển thị), src/tracking_pty_test.inc (khởi tạo và vòng chạy), src/ground_estimator.cpp (CG/EKF) và src/hardware_session.cpp (state cho NMPC). Mode UDP cũ có trong repo cho các lần thử trước. Quy trình đang dùng ở trên chỉ nhập tay.
+
+---
+
+## Hồ sơ lịch sử trước Stage39
+
 # RL–NMPC — Hồ sơ bàn giao nghiên cứu và thực nghiệm
 **Ngày cập nhật:** 15/12/2026 (giờ Việt Nam).  
 **Đối tượng đọc:** người nghiên cứu hoặc một đoạn chat AI mới tiếp tục dự án.  
