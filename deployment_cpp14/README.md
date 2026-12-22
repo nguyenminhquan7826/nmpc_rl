@@ -1,5 +1,7 @@
 # Pi 5 C++14 deployment components
 
+[Khởi tạo một lần bằng AprilTag cho A–D](APRILTAG_START.md)
+
 [Stage39 – Ước lượng trạng thái tại tâm tag, kiểm tra PTY và so sánh AprilTag](GROUND_ESTIMATOR.md)
 
 `telemetry_rx` remains RX-only. The new `hardware_runner` connects real TEL2

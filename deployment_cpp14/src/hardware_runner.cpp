@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "ground_estimator.hpp"
+#include "tag_start.hpp"
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"
 #include "tracking_bench_guard.hpp"
@@ -153,6 +154,7 @@ public:
 
 struct Options {
   std::string estimator="legacy";
+  std::string tag_ip, tag_settings;
   bool confirm_body_accel=false;
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
@@ -179,6 +181,12 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--confirm-adaptive-ground") {
       o.confirm_adaptive_ground=true;continue;
+    }
+    if (a == "--tag-start") {
+      ensure(i+2<argc && o.tag_ip.empty(),"Specify one --tag-start CAMERA_IP SETTINGS");
+      o.tag_ip=argv[++i]; o.tag_settings=argv[++i];
+      ensure(!o.tag_ip.empty() && !o.tag_settings.empty(),"Missing tag-start arguments");
+      continue;
     }
     if (a == "--confirm-body-accel") {
       o.confirm_body_accel=true;continue;
@@ -382,6 +390,9 @@ Options options(int argc, char **argv) {
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
   ensure(o.confirm_body_accel==(o.tracking_ground_test && o.estimator=="ekf-imu"),
          "Physical ekf-imu requires --confirm-body-accel for verified gravity-free body acceleration");
+  ensure(o.tag_ip.empty() || ((o.ground_compact_route || o.ground_figure_eight) &&
+         o.ground_vx_upper030 && o.bench_velocity80 && o.estimator!="legacy"),
+         "Tag start requires A-D vx030 and a CG estimator");
   ensure(o.estimator=="legacy" || ((o.ground_compact_route || o.ground_figure_eight) &&
          o.ground_vx_upper030 && o.bench_velocity80),
          "CG estimators require bounded A-D vx030 with V80");

@@ -39,6 +39,15 @@ case "$STATE_ESTIMATOR" in
         ROUTE_FLAGS+=(--ground-estimator "$STATE_ESTIMATOR") ;;
     *) echo "Expected legacy, cg, ekf or ekf-imu"; exit 1 ;;
 esac
+if [[ "${START_POSE:-reference}" == tag ]]; then
+    : "${TAG_CAMERA_IP:?Set TAG_CAMERA_IP to the IPv4 address of the camera computer}"
+    : "${TAG_START_SETTINGS:?Missing tag settings file}"
+    test -f "$TAG_START_SETTINGS"
+    [[ "$ROUTE" != C && "$STATE_ESTIMATOR" != legacy && "${4:-}" == vx030 ]] || exit 2
+    ROUTE_FLAGS+=(--tag-start "$TAG_CAMERA_IP" "$TAG_START_SETTINGS")
+elif [[ "${START_POSE:-reference}" != reference ]]; then
+    echo "Expected START_POSE=reference or tag" >&2; exit 2
+fi
 ADAPTIVE=()
 PROFILE="${4:-vx024}"
 PREDICTION=()
@@ -94,7 +103,10 @@ echo "======================================"
 echo "Controller: $MODE | Route: $ROUTE"
 echo "Model: $MODEL"
 echo "Output: $OUT"
-echo "Start pose (m, deg): X=$X0 Y=$Y0 yaw=$YAW0"
+echo "Reference start (m, deg): X=$X0 Y=$Y0 yaw=$YAW0"
+if [[ "${START_POSE:-reference}" == tag ]]; then
+    echo "Initial pose from AprilTag | $TAG_CAMERA_IP | $TAG_START_SETTINGS"
+fi
 echo "Reference speed: 0.2 m/s"
 echo "NMPC constraints: x2"
 echo "Prediction vx upper: $VX_UPPER m/s"

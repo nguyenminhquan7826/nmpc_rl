@@ -158,7 +158,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          config.at("state_upper").at(0)==state_ceiling &&
          std::abs(session.period()-.08)<1e-9,
          "PTY fixture requires tracking speed domain and Ts=80ms");
+  std::unique_ptr<TagStart> tag;
+  if (!o.tag_ip.empty())
+    tag.reset(new TagStart(read_numbers(o.tag_settings,"APRILTAG_START_V1"),path.rows().front().state));
+  bool tag_applied=false;
+  double tag_arm_age=-1, tag_lock_camera_time=-1;
   ensure(::mkdir(o.output.c_str(),0755)==0,"Cannot create PTY output");
+  if (tag) copy_file(o.tag_settings,o.output+"/tag_start.settings");
   std::ofstream tx(o.output+"/tx.log"), raw(o.output+"/rx.log"),
       events(o.output+"/events.csv"), summary(o.output+"/summary.txt");
   std::ofstream states(o.output+"/tracking_states.csv"),
@@ -419,6 +425,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           if (sync_guard) {
             // Establish the first odometry baseline only after STOP ACK.
             odom=Odometry(odom_cfg);
+            if (tag) {
+              try {
+                tag->listen(o.tag_ip,now());
+              } catch (const std::exception &e) {
+                std::cerr<<e.what()<<'\n'; fail("tag_start_socket");return;
+              }
+              std::cerr<<"Waiting for stationary AprilTag "<<tag->id<<" from "
+                       <<o.tag_ip<<" on UDP "<<tag->port<<" (10 s). q to abort.\n";
+            }
             neutral_ready_samples=0;
             bench_have_sample=false;
           }
@@ -601,12 +616,34 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
     }
     const bool accepted_sample=odom.update(t,status);
+    if (tag && wire==WirePhase::WaitHealthy) {
+      if (!tag->poll(now())) {
+        fail(std::string("tag_start_")+tag->reason());return;
+      }
+      if (accepted_sample && !tag_applied && tag->locked()) {
+        // Use this same accepted TEL as encoder and relative IMU origin.
+        // Keep all raw motion checks and require new healthy samples before r.
+        const auto &start=tag->pose();
+        odom_cfg.x0=start.x; odom_cfg.y0=start.y; odom_cfg.yaw0=start.yaw;
+        odom=Odometry(odom_cfg);
+        if (!odom.update(t,status)) {fail("tag_start_baseline");return;}
+        observer=GroundEstimator(o.estimator,vehicle,integer(config,"servo_sign",-1,1));
+        neutral_ready_samples=0; operator_start=false;
+        full_progress=cg_progress=path.start(); full_peak_cte=0;
+        tag_applied=true; tag_lock_camera_time=tag->timestamp();
+        events<<now()<<",tag_start_locked,"<<t.sequence<<','<<start.x<<','<<start.y
+              <<','<<start.yaw<<','<<tag->count()<<'\n';
+        std::cerr<<"AprilTag locked in route frame (m, deg): X="<<start.x<<" Y="<<start.y
+                 <<" yaw="<<start.yaw*180/pi<<". Keep vehicle still.\n";
+      }
+    }
     const auto &raw_pose=odom.pose();
     if (accepted_sample && !observer.update(t,raw_pose,wire==WirePhase::WaitHealthy)) {
       fail("ground_estimator_invalid");return;
     }
     const auto &observed=observer.pose();
-    states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
+    // Start replay at the actual tag baseline. Pre-lock TEL stays in rx.log.
+    if (!tag || tag_applied) states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<accepted_sample<<','<<status<<','<<observed.x<<','<<observed.y
           <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
           <<','<<t.pwm<<','<<t.total_ticks<<','<<observed.vy
@@ -748,7 +785,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
-      if (!observer.ready()) return;
+      if ((tag && !tag_applied) || !observer.ready()) return;
       if (sync_guard && neutral_ready_samples<3) {
         ++neutral_ready_samples;
         if (neutral_ready_samples<3) return;
@@ -763,6 +800,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (use_v80 && (!std::isfinite(model_vx) || std::abs(model_vx)>.01)) return;
       if (operator_gate && !operator_start) return;
       if (operator_stop || interrupted) {fail("operator_abort");return;}
+      if (tag) {
+        if (!tag->poll(now()) || !tag->healthy(now())) {fail("tag_start_lost_before_arm");return;}
+        tag_arm_age=tag->age(now());
+        tag->stop(); // no camera feedback during RUN
+      }
       emit("ARM",0,75);wire=WirePhase::ArmAck;
     } else if (wire==WirePhase::PostArm && after(t)) {
       if (neutral_only_test) {
@@ -1131,6 +1173,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     rx_timing_written=bool(timing_log);
   }
   write_numbers(o.output+"/final.model","AC_MODEL_V1",session.model());
+  if (tag) {
+    summary<<std::setprecision(15)<<"tag_start_applied="<<tag_applied
+           <<"\ntag_camera_ip="<<o.tag_ip<<"\ntag_id="<<tag->id
+           <<"\ntag_lock_camera_s="<<tag_lock_camera_time
+           <<"\ntag_arm_age_s="<<tag_arm_age<<'\n';
+    if (tag_applied) {
+      const double dx=odom_cfg.x0-initial[4], dy=odom_cfg.y0-initial[5];
+      summary<<"tag_start_camera_x_m="<<odom_cfg.x0+tag->dx
+             <<"\ntag_start_camera_y_m="<<odom_cfg.y0+tag->dy
+             <<"\ninitial_x_m="<<odom_cfg.x0<<"\ninitial_y_m="<<odom_cfg.y0
+             <<"\ninitial_yaw_rad="<<odom_cfg.yaw0
+             <<"\ninitial_ey_m="<<-dx*std::sin(initial[2])+dy*std::cos(initial[2])
+             <<"\ninitial_pos_error_m="<<std::hypot(dx,dy)
+             <<"\ninitial_yaw_error_deg="<<(odom_cfg.yaw0-initial[2])*180/pi<<'\n';
+    }
+    summary<<std::setprecision(6);
+  }
   summary<<"state_estimator="<<o.estimator
          <<"\nrear_to_cg_m="<<vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x
