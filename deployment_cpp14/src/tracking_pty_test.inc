@@ -260,6 +260,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   odom_cfg.x0=o.x?o.x0:initial[4];
   odom_cfg.y0=o.y?o.y0:initial[5];
   odom_cfg.yaw0=o.yaw?o.yaw0:initial[2];
+  // AprilTag ALIGN reports corrections (reference minus vehicle) in map axes.
+  if (o.manual_start) {
+    odom_cfg.x0=initial[4]-o.dx_cm*.01;
+    odom_cfg.y0=initial[5]-o.dy_cm*.01;
+    odom_cfg.yaw0=initial[2]-o.dyaw_deg*pi/180.;
+  }
   odom_cfg.max_speed=speed020?.30:.20;
   Odometry odom(odom_cfg);
   const auto vehicle=field(config,"model",9);
@@ -1178,18 +1184,20 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            <<"\ntag_camera_ip="<<o.tag_ip<<"\ntag_id="<<tag->id
            <<"\ntag_lock_camera_s="<<tag_lock_camera_time
            <<"\ntag_arm_age_s="<<tag_arm_age<<'\n';
-    if (tag_applied) {
-      const double dx=odom_cfg.x0-initial[4], dy=odom_cfg.y0-initial[5];
+    if (tag_applied)
       summary<<"tag_start_camera_x_m="<<odom_cfg.x0+tag->dx
-             <<"\ntag_start_camera_y_m="<<odom_cfg.y0+tag->dy
-             <<"\ninitial_x_m="<<odom_cfg.x0<<"\ninitial_y_m="<<odom_cfg.y0
-             <<"\ninitial_yaw_rad="<<odom_cfg.yaw0
-             <<"\ninitial_ey_m="<<-dx*std::sin(initial[2])+dy*std::cos(initial[2])
-             <<"\ninitial_pos_error_m="<<std::hypot(dx,dy)
-             <<"\ninitial_yaw_error_deg="<<(odom_cfg.yaw0-initial[2])*180/pi<<'\n';
-    }
-    summary<<std::setprecision(6);
+             <<"\ntag_start_camera_y_m="<<odom_cfg.y0+tag->dy<<'\n';
   }
+  if (tag_applied || o.manual_start) {
+    const double dx=odom_cfg.x0-initial[4], dy=odom_cfg.y0-initial[5];
+    summary<<std::setprecision(15)<<"initial_pose_source="<<(o.manual_start?"manual":"tag")
+           <<"\ninitial_x_m="<<odom_cfg.x0<<"\ninitial_y_m="<<odom_cfg.y0
+           <<"\ninitial_yaw_rad="<<odom_cfg.yaw0
+           <<"\ninitial_ey_m="<<-dx*std::sin(initial[2])+dy*std::cos(initial[2])
+           <<"\ninitial_pos_error_m="<<std::hypot(dx,dy)
+           <<"\ninitial_yaw_error_deg="<<(odom_cfg.yaw0-initial[2])*180/pi<<'\n';
+  }
+  summary<<std::setprecision(6);
   summary<<"state_estimator="<<o.estimator
          <<"\nrear_to_cg_m="<<vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x

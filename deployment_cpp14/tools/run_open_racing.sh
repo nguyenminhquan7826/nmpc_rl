@@ -45,8 +45,10 @@ if [[ "${START_POSE:-reference}" == tag ]]; then
     test -f "$TAG_START_SETTINGS"
     [[ "$ROUTE" != C && "$STATE_ESTIMATOR" != legacy && "${4:-}" == vx030 ]] || exit 2
     ROUTE_FLAGS+=(--tag-start "$TAG_CAMERA_IP" "$TAG_START_SETTINGS")
+elif [[ "${START_POSE:-reference}" == manual ]]; then
+    ROUTE_FLAGS+=(--manual-start "${START_DX_CM:?}" "${START_DY_CM:?}" "${START_DYAW_DEG:?}")
 elif [[ "${START_POSE:-reference}" != reference ]]; then
-    echo "Expected START_POSE=reference or tag" >&2; exit 2
+    echo "Expected START_POSE=reference, manual or tag" >&2; exit 2
 fi
 ADAPTIVE=()
 PROFILE="${4:-vx024}"

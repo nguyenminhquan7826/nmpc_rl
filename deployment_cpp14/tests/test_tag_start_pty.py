@@ -23,7 +23,7 @@ def frame(payload):
 
 class TestTagStart(unittest.TestCase):
     def test_tag_start(self):
-        for case in ("valid", "lost", "moved", "wrong_tag"):
+        for case in ("manual", "valid", "lost", "moved", "wrong_tag"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 self.run_case(case, Path(tmp))
 
@@ -48,6 +48,9 @@ class TestTagStart(unittest.TestCase):
                 "--ground-vmin025", "--ground-vref020", "--ground-vx-upper030",
                 "--ground-open-racing", "--ground-figure-eight", "--ground-estimator", "cg",
                 "--duration", "15", "--tag-start", "127.0.0.1", str(cfg)]
+        if case == "manual":
+            args[-3:] = ["--manual-start", "1.62131852", "-0.36617164",
+                         str(math.degrees(2.335 - 2.3164))]
         proc = subprocess.Popen(args, cwd=ROOT, stdin=stdin, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True)
         try:
@@ -77,7 +80,7 @@ class TestTagStart(unittest.TestCase):
                     due += .04
                     seq += 1
                     ms = 1000 + 40*seq
-                    if case != "lost" or seq < 30:
+                    if case != "manual" and (case != "lost" or seq < 30):
                         # Send a contradictory pose after ARM. It must be ignored.
                         x = 2.8052 + (.02 if case == "moved" and seq >= 30 else 0)
                         if "ARM" in actions:
@@ -98,7 +101,8 @@ class TestTagStart(unittest.TestCase):
             result = dict(line.split("=", 1) for line in (out/"summary.txt").read_text().splitlines())
             self.assertEqual(result["stop_ack"], "1", result)
             self.assertEqual(result["stationary_confirmed"], "1", result)
-            if case == "valid":
+            if case in ("valid", "manual"):
+                self.assertEqual(result["initial_pose_source"], "manual" if case == "manual" else "tag")
                 self.assertEqual(actions.count("ARM"), 1, result)
                 self.assertEqual(result["reason"], "operator_abort", result)
                 self.assertGreater(int(result["tracking_transitions"]), 0)

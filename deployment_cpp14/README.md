@@ -1,5 +1,7 @@
 # Pi 5 C++14 deployment components
 
+[Nhập tay vị trí xuất phát từ AprilTag, không dùng UDP](MANUAL_START.md)
+
 [Khởi tạo một lần bằng AprilTag cho A–D](APRILTAG_START.md)
 
 [Stage39 – Ước lượng trạng thái tại tâm tag, kiểm tra PTY và so sánh AprilTag](GROUND_ESTIMATOR.md)

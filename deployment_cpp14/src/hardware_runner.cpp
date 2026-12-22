@@ -155,6 +155,8 @@ public:
 struct Options {
   std::string estimator="legacy";
   std::string tag_ip, tag_settings;
+  bool manual_start=false;
+  double dx_cm=0, dy_cm=0, dyaw_deg=0;
   bool confirm_body_accel=false;
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
@@ -181,6 +183,16 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--confirm-adaptive-ground") {
       o.confirm_adaptive_ground=true;continue;
+    }
+    if (a == "--manual-start") {
+      ensure(!o.manual_start && i+3<argc,"Expected one --manual-start dX_cm dY_cm dYaw_deg");
+      o.manual_start=true;
+      o.dx_cm=parse_number(argv[++i],a);
+      o.dy_cm=parse_number(argv[++i],a);
+      o.dyaw_deg=parse_number(argv[++i],a);
+      ensure(std::hypot(o.dx_cm,o.dy_cm)<=3 && std::abs(o.dyaw_deg)<=3,
+             "Manual start outside 3 cm / 3 deg tolerance");
+      continue;
     }
     if (a == "--tag-start") {
       ensure(i+2<argc && o.tag_ip.empty(),"Specify one --tag-start CAMERA_IP SETTINGS");
@@ -390,9 +402,10 @@ Options options(int argc, char **argv) {
          "Curve startup requires explicit bounded R1.5 or R1 ground arc");
   ensure(o.confirm_body_accel==(o.tracking_ground_test && o.estimator=="ekf-imu"),
          "Physical ekf-imu requires --confirm-body-accel for verified gravity-free body acceleration");
-  ensure(o.tag_ip.empty() || ((o.ground_compact_route || o.ground_figure_eight) &&
+  ensure(!o.manual_start || o.tag_ip.empty(),"Choose manual or UDP start");
+  ensure((!o.manual_start && o.tag_ip.empty()) || ((o.ground_compact_route || o.ground_figure_eight) &&
          o.ground_vx_upper030 && o.bench_velocity80 && o.estimator!="legacy"),
-         "Tag start requires A-D vx030 and a CG estimator");
+         "Measured start requires A-D vx030 and a CG estimator");
   ensure(o.estimator=="legacy" || ((o.ground_compact_route || o.ground_figure_eight) &&
          o.ground_vx_upper030 && o.bench_velocity80),
          "CG estimators require bounded A-D vx030 with V80");
