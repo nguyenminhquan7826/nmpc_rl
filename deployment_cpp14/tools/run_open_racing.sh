@@ -31,6 +31,11 @@ case "$ROUTE" in
     *) echo "Supported routes: A, B, C (legacy), C-extended, D"; exit 1 ;;
 esac
 
+if [[ -n "${JOIN_REF:-}" ]]; then
+    REF="$JOIN_REF" X0="${JOIN_X0:?}" Y0="${JOIN_Y0:?}" YAW0="${JOIN_YAW0:?}"
+    ROUTE_FLAGS+=(--ground-join)
+fi
+
 STATE_ESTIMATOR="${STATE_ESTIMATOR:-legacy}"
 case "$STATE_ESTIMATOR" in
     legacy) ;;

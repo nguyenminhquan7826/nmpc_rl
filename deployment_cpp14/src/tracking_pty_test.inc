@@ -58,7 +58,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool neutral_only_test=neutral && !hil;
   // HIL virtual plant is only a straight-route integration fixture.
   if(full_route) {
-    if (o.ground_figure_eight) {
+    if (o.ground_join) {
+      // tools/join_route.py: a lead-in from the measured pose onto the stock route.
+      // Same goal; envelope, curvature and slew checks below still apply.
+      const auto &goal=path.rows().back().state;
+      const double gx=o.ground_figure_eight?2.1511253331:o.ground_compact_route=='B'?3.3966852060:
+          o.ground_compact_route=='C'?3.4619862514:3.2287379077;
+      const double gy=o.ground_figure_eight?1.0295809534:o.ground_compact_route=='B'?1.7139261524:
+          o.ground_compact_route=='C'?1.5674782762:.6454661649;
+      ensure(route_length>5 && route_length<16 && std::abs(goal[4]-gx)<1e-7 &&
+             std::abs(goal[5]-gy)<1e-7,"Join route must end at the selected route goal");
+    } else if (o.ground_figure_eight) {
       const auto &first=path.rows().front().state;
       const auto &goal=path.rows().back().state;
       ensure(path.rows().size()==967 && std::abs(route_length-9.6574969468)<1e-7 &&

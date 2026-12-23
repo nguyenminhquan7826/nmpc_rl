@@ -264,6 +264,7 @@ class TrackingPTY(unittest.TestCase):
      source=root/f'examples/compact_refs_420x240_footprint_extended/references/{name}.csv'
      model_name={'fixed':'T02','actor_adapt':'T02_train_actor','critic_adapt':'T02_train_critic','full_adapt':'T02_train_full'}[mode]
      (p/'model').write_bytes((root/'models'/f'{model_name}.model').read_bytes())
+     if figure_eight and os.environ.get('JOIN_REF'):source=Path(os.environ['JOIN_REF']).resolve()
     (p/'route.csv').write_text(source.read_text())
     with source.open() as f: route_rows=list(csv.DictReader(f))
     route_s=[float(r['s_m']) for r in route_rows]
@@ -313,6 +314,7 @@ class TrackingPTY(unittest.TestCase):
    if compact_route:transport+=['--ground-compact-route',compact_route]
    if estimator!='legacy':transport+=['--ground-estimator',estimator]
    if figure_eight:transport.append('--ground-figure-eight')
+   if figure_eight and os.environ.get('JOIN_REF'):transport.append('--ground-join')
    if vx030:transport.append('--ground-vx-upper030')
    if curve_startup:transport.append('--ground-curve-startup')
    if slow:transport.append('--ground-slow-r1' if arc_radius==1. else '--ground-slow-r15')

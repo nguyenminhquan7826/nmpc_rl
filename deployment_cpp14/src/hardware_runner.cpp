@@ -167,6 +167,7 @@ struct Options {
   bool bench_velocity80=false, bench_steering=false, confirm_raised_steering=false;
   bool tracking_ground_test=false, ground_rehearsal=false, confirm_ground=false;
   bool ground_figure_eight=false;
+  bool ground_join=false;
   char ground_compact_route=0;
   bool ground_short_route=false, ground_straight_1m=false, ground_arc_050m=false, ground_arc_r2=false, ground_arc_r15=false, ground_arc_r1=false, ground_arc_r08=false, ground_open_racing=false, ground_steering_20deg=false, ground_curve_startup=false, ground_slow_r15=false, ground_r15_yaw015=false, ground_servo25=false, ground_slow_r1=false, ground_servo30_yaw2x=false, ground_vmin025=false, ground_vref010=false, ground_vref020=false, confirm_speed020=false;
   bool confirm_adaptive_ground = false;
@@ -183,6 +184,9 @@ Options options(int argc, char **argv) {
     std::string a = argv[i];
     if (a == "--confirm-adaptive-ground") {
       o.confirm_adaptive_ground=true;continue;
+    }
+    if (a == "--ground-join") {
+      o.ground_join=true;continue;
     }
     if (a == "--manual-start") {
       ensure(!o.manual_start && i+3<argc,"Expected one --manual-start dX_cm dY_cm dYaw_deg");
@@ -403,6 +407,8 @@ Options options(int argc, char **argv) {
   ensure(o.confirm_body_accel==(o.tracking_ground_test && o.estimator=="ekf-imu"),
          "Physical ekf-imu requires --confirm-body-accel for verified gravity-free body acceleration");
   ensure(!o.manual_start || o.tag_ip.empty(),"Choose manual or UDP start");
+  ensure(!o.ground_join || ((o.ground_compact_route || o.ground_figure_eight) &&
+         !o.manual_start && o.tag_ip.empty()),"Join route requires A-D and its own start pose");
   ensure((!o.manual_start && o.tag_ip.empty()) || ((o.ground_compact_route || o.ground_figure_eight) &&
          o.ground_vx_upper030 && o.bench_velocity80 && o.estimator!="legacy"),
          "Measured start requires A-D vx030 and a CG estimator");
