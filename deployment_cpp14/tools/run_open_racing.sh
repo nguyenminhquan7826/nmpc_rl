@@ -31,6 +31,36 @@ case "$ROUTE" in
     *) echo "Supported routes: A, B, C (legacy), C-extended, D"; exit 1 ;;
 esac
 
+# A-D launchers optionally forward a measured AprilTag pose after the route.
+pose_csv=
+if (( $# > 5 )); then
+    if (( $# != 8 )) || [[ "$ROUTE" == C || "$MODE" == all || "${START_POSE:-}" == tag ]]; then
+        echo "Expected one A-D run and camera X_m Y_m yaw_deg without UDP tag mode" >&2
+        exit 2
+    fi
+    STATE_ESTIMATOR="${STATE_ESTIMATOR:-ekf}"
+    [[ "$STATE_ESTIMATOR" != legacy ]] || { echo "Measured start requires cg or ekf" >&2; exit 2; }
+    pose_csv=$(python3 - "$X0" "$Y0" "$YAW0" "$6" "$7" "$8" <<'PY'
+import math, sys
+try:
+    rx, ry, ra, x, y, a = map(float, sys.argv[1:])
+except ValueError:
+    sys.exit("Expected camera X and Y in metres, yaw in degrees")
+if not all(map(math.isfinite, (x,y,a))) or abs(a)>360:
+    sys.exit("Invalid camera pose")
+# Camera frame used for the 24 December trials.
+px, py = x - .30, y
+dx, dy, da = 100*(rx-px), 100*(ry-py), (ra-a+180)%360-180
+if math.hypot(dx,dy)>3 or abs(da)>3:
+    sys.exit(f"Reposition vehicle: ref minus measured {dx:.3f} cm, {dy:.3f} cm, {da:.3f} deg")
+print(x,y,a,px,py,ra-da,dx,dy,da,sep=",")
+PY
+    )
+    IFS=, read -r cx cy ca px py pa START_DX_CM START_DY_CM START_DYAW_DEG <<< "$pose_csv"
+    START_POSE=manual
+    echo "Camera (m,deg) $cx $cy $ca -> route $px $py $pa"
+    echo "Reference minus measured (cm,deg) $START_DX_CM $START_DY_CM $START_DYAW_DEG"
+fi
 STATE_ESTIMATOR="${STATE_ESTIMATOR:-legacy}"
 case "$STATE_ESTIMATOR" in
     legacy) ;;
@@ -160,6 +190,10 @@ RC=0
 # Retain partial logs/plots even when the run stopped on a guard.
 PLOT_RC=0
 if [ -d "$OUT" ]; then
+    if [[ -n "$pose_csv" ]]; then
+        printf '%s\n' 'route,mode,camera_x_m,camera_y_m,camera_yaw_deg,x0_m,y0_m,yaw0_deg,ref_minus_x_cm,ref_minus_y_cm,ref_minus_yaw_deg' \
+            "${ROUTE%-extended},$MODE,$pose_csv" > "$OUT/initial_pose.csv"
+    fi
     if [ -f "$OUT/summary.txt" ]; then
         cat "$OUT/summary.txt"
     fi
