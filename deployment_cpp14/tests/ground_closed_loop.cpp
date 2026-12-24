@@ -7,9 +7,9 @@
 using namespace deployment;
 
 int main(int argc, char **argv) try {
-  ensure(argc==4 && (std::string(argv[3])=="cg" || std::string(argv[3])=="ekf" ||
+  ensure((argc==4 || argc==5) && (std::string(argv[3])=="cg" || std::string(argv[3])=="ekf" ||
          std::string(argv[3])=="ekf-imu"),
-         "Usage: ground_closed_loop RUN/effective_settings.txt reference.csv cg|ekf|ekf-imu");
+         "Usage: ground_closed_loop RUN/effective_settings.txt reference.csv cg|ekf|ekf-imu [V11|V11_LR50|T02]");
   const auto settings=read_numbers(argv[1],"NMPC_HARDWARE_V1");
   const auto cad=ReferencePath::load_csv(argv[2]);
   const auto vehicle=field(settings,"model",9);
@@ -18,7 +18,13 @@ int main(int argc, char **argv) try {
   ref.use_cg_heading(vehicle[5]);
   const auto start=ref.rows().front().state;
   const Mode modes[]={Mode::Fixed, Mode::ActorAdapt, Mode::CriticAdapt, Mode::FullAdapt};
-  const std::string files[]={"T02","T02_train_actor","T02_train_critic","T02_train_full"};
+  std::string files[]={"T02","T02_train_actor","T02_train_critic","T02_train_full"};
+  const std::string profile=argc==5 ? argv[4] : "V11";
+  ensure(profile=="T02" || profile=="V11" || profile=="V11_LR50","Unknown model profile");
+  if (profile!="T02") {
+    const std::string names[]={"fixed","actor_adapt","critic_adapt","full_adapt"};
+    for(int i=0;i<4;++i) files[i]=profile+"_"+names[i];
+  }
   for (int i=0;i<4;++i) {
     auto config=settings;
     auto model=read_numbers("models/"+files[i]+".model","AC_MODEL_V1");

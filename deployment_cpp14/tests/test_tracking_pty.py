@@ -263,6 +263,9 @@ class TrackingPTY(unittest.TestCase):
      name={None:"A_figure_eight","B":"B_hairpin_slalom","C":"C_open_racing","D":"D_spiral_slalom"}[compact_route]
      source=root/f'examples/compact_refs_420x240_footprint_extended/references/{name}.csv'
      model_name={'fixed':'T02','actor_adapt':'T02_train_actor','critic_adapt':'T02_train_critic','full_adapt':'T02_train_full'}[mode]
+     profile=os.environ.get('NMPC_PROFILE','V11')
+     self.assertIn(profile,('V11','V11_LR50','T02'))
+     if profile!='T02':model_name=f'{profile}_{mode}'
      (p/'model').write_bytes((root/'models'/f'{model_name}.model').read_bytes())
     (p/'route.csv').write_text(source.read_text())
     with source.open() as f: route_rows=list(csv.DictReader(f))
