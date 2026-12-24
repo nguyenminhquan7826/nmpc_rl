@@ -1,6 +1,7 @@
 // Offline only. Ideal no-slip rear axle, quantized encoder, instantaneous
 // steering and speed response. No serial device, wall-clock scheduler or EKF tuning.
 #include "ground_estimator.hpp"
+#include "heading_trial.hpp"
 #include "hardware_session.hpp"
 #include "tracking_bench_guard.hpp"
 #include <iostream>
@@ -31,6 +32,11 @@ int main(int argc, char **argv) try {
     config["feature_length"]={i==1||i==3?scalar(model,"train_length"):2.};
     HardwareSession control(model,config,cad,modes[i],0,true,true,true,.20,true,true,true,true);
     GroundEstimator observer(argv[3],vehicle,sign);
+    HeadingTrial trial;
+    if(const char *gain=std::getenv("NMPC_V111_SCALE")) {
+      ensure(profile=="V11" && std::string(argv[3])=="ekf","Expected V11 ekf");
+      trial.configure(gain,false);observer.joseph=true;
+    }
     Config cfg;
     cfg.x0=start[4]; cfg.y0=start[5]; cfg.yaw0=start[2]; cfg.gyro_sign=1;
     Odometry odom(cfg);
@@ -51,7 +57,7 @@ int main(int argc, char **argv) try {
     double travel=0, yaw=0, progress=0, cte=0, peak=0, raw_progress=0, raw_cte=0;
     auto sample=[&]() {
       std::string status;
-      ensure(odom.update(t,status) && observer.update(t,odom.pose(),false),"Estimator rejected");
+      ensure(odom.update(t,status) && observer.update(t,trial.update(t,odom.pose(),false),false),"Estimator rejected");
       ensure(ground_reference_pose_ok(ref,observer.pose(),progress,cte) &&
              ground_reference_pose_ok(ref,observer.kinematic(),raw_progress,raw_cte),
              "Corridor guard at "+std::to_string(progress));
@@ -75,7 +81,7 @@ int main(int argc, char **argv) try {
       for (int j=0;j<2;++j) {
         travel+=.04*t.speed;
         yaw+=.04*t.gyro_dps;
-        t.yaw_deg=std::fmod(360-yaw,360);
+        t.yaw_deg=std::fmod(360-yaw/trial.scale,360);
         t.total_ticks=std::lround(travel/cfg.metres_per_count);
         const double r=t.gyro_dps*pi/180, alpha=(r-old_r)/.04;
         // Specific force at IMU relative to the rear axle.
@@ -99,3 +105,4 @@ int main(int argc, char **argv) try {
 } catch (const std::exception &e) {
   std::cerr<<e.what()<<'\n'; return 1;
 }
+

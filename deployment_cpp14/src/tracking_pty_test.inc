@@ -6,6 +6,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   (void)o; (void)session; (void)path; (void)config;
   throw std::runtime_error("Tracking PTY test requires Linux");
 #else
+  const char *gain=std::getenv("NMPC_V111_SCALE");
+  const char *bias_env=std::getenv("NMPC_V111_BIAS");
+  ensure(!bias_env || (gain && std::string(bias_env)=="stationary"),"Invalid bias trial");
+  HeadingTrial trial;
+  if(gain) trial.configure(gain,bias_env!=nullptr);
+  // Both original pose guards use the calibrated heading. Sensor limits use raw TEL.
   const bool neutral=o.tracking_neutral_preflight;
   const bool hil=o.tracking_neutral_hil;
   const bool ground=o.tracking_ground_test||o.ground_rehearsal;
@@ -173,6 +179,17 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       acks(o.output+"/tracking_acks.csv");
   ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary)&&bool(states)&&
          bool(controls)&&bool(transitions)&&bool(acks),"Cannot create tracking logs");
+  std::ofstream diag;
+  if(gain) {
+    diag.open(o.output+"/ekf_diagnostics.csv");
+    ensure(bool(diag),"Cannot open EKF diagnostics");
+    diag<<std::setprecision(16)<<"host_s,seq,enc_ms,imu_ms,calib,gyro_raw,gyro_corrected,bias,yaw_raw,yaw_corrected,updates";
+    for(auto channel:{"vx","yaw","r","slip"})
+      diag<<",innovation_"<<channel<<",variance_"<<channel<<",nis_"<<channel;
+    for(int i=0;i<4;++i) for(int j=0;j<4;++j) diag<<",P"<<i<<j;
+    diag<<'\n';
+    std::cerr<<"Verified V11 "<<o.mode<<" scale="<<trial.scale<<" stationary bias="<<trial.auto_bias<<'\n';
+  }
   copy_file(o.model,o.output+"/initial.model");
   copy_file(o.settings,o.output+"/settings.txt");
   if(speed020)write_numbers(o.output+"/effective_settings.txt","NMPC_HARDWARE_V1",config);
@@ -644,8 +661,26 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
     }
     const auto &raw_pose=odom.pose();
-    if (accepted_sample && !observer.update(t,raw_pose,wire==WirePhase::WaitHealthy)) {
+    Pose measurement=raw_pose;
+    if (gain && accepted_sample && (!tag || tag_applied)) {
+      observer.joseph=true;
+      try {measurement=trial.update(t,raw_pose,wire==WirePhase::WaitHealthy);}
+      catch(const std::exception &) {fail("stationary_gyro_invalid");return;}
+    }
+    if (accepted_sample && !observer.update(t,measurement,wire==WirePhase::WaitHealthy)) {
       fail("ground_estimator_invalid");return;
+    }
+    if(gain && accepted_sample && (!tag || tag_applied)) {
+      diag<<now()<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms<<','<<t.calibration
+          <<','<<raw_pose.r<<','<<measurement.r<<','<<trial.bias<<','<<raw_pose.yaw
+          <<','<<measurement.yaw<<','<<observer.updates;
+      for(int i=0;i<4;++i) {
+        if(i<observer.updates) diag<<','<<observer.innovation[i]<<','<<observer.variance[i]<<','<<observer.nis[i];
+        else diag<<",,,";
+      }
+      for(const auto &row:observer.covariance()) for(double v:row) diag<<','<<v;
+      diag<<'\n';
+      if(!diag){fail("ekf_log_error");return;}
     }
     const auto &observed=observer.pose();
     // Start replay at the actual tag baseline. Pre-lock TEL stays in rx.log.
@@ -791,7 +826,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           t.servo_deg!=75||t.pwm!=0) {
         fail("pty_arm_pose");return;
       }
-      if ((tag && !tag_applied) || !observer.ready()) return;
+      if ((tag && !tag_applied) || !observer.ready() || !trial.ready()) return;
       if (sync_guard && neutral_ready_samples<3) {
         ++neutral_ready_samples;
         if (neutral_ready_samples<3) return;
@@ -1198,6 +1233,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            <<"\ninitial_yaw_error_deg="<<(odom_cfg.yaw0-initial[2])*180/pi<<'\n';
   }
   summary<<std::setprecision(6);
+  if(gain) summary<<"heading_scale="<<trial.scale<<"\ngyro_bias_rad_s="<<trial.bias
+    <<"\ngyro_samples="<<trial.samples<<"\ngyro_mean="<<trial.mean<<"\ngyro_sd="<<trial.sd()
+    <<"\nv11_verified=1\njoseph=1\n";
   summary<<"state_estimator="<<o.estimator
          <<"\nrear_to_cg_m="<<vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x

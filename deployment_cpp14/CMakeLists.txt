@@ -238,3 +238,9 @@ endif()
 if(NMPC_RX_TEST_PYTHON)
   add_test(NAME hardware_trial_cli_contract COMMAND "${NMPC_RX_TEST_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_hardware_trial_cli.py")
 endif()
+
+
+add_executable(test_heading_trial tests/test_heading_trial.cpp)
+target_link_libraries(test_heading_trial PRIVATE hardware_control)
+target_compile_options(test_heading_trial PRIVATE -UNDEBUG)
+add_test(NAME heading_trial_contract COMMAND test_heading_trial "${CMAKE_CURRENT_SOURCE_DIR}/models")

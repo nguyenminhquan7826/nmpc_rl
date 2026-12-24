@@ -22,6 +22,10 @@ public:
   double bias_x() const { return bx_; }
   double bias_y() const { return by_; }
   unsigned accel_updates() const { return accel_updates_; }
+  bool joseph=false;
+  Vector innovation{}, nis{}, variance{};
+  int updates=0;
+  const Matrix &covariance() const {return cov_;}
 private:
   bool legacy_, dynamic_, use_accel_, initialized_=false;
   std::vector<double> m_;

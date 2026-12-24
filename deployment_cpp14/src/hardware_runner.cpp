@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "ground_estimator.hpp"
+#include "heading_trial.hpp"
 #include "tag_start.hpp"
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"
@@ -618,6 +619,11 @@ int main(int argc, char **argv) {
       config["du_upper"][1] =  0.12;
     }
     // A transferred Actor uses the same observation scale as in training.
+    if (std::getenv("NMPC_V111_SCALE")) {
+      ensure((o.ground_figure_eight || o.ground_compact_route) && o.estimator=="ekf",
+             "V11.1 requires A-D ekf");
+      verify_v11(model,o.mode);
+    }
     if (model.count("transfer_init")) {
       const int transfer = integer(model, "transfer_init", 1, 3);
       if (transfer == 1 || transfer == 3)

@@ -422,6 +422,8 @@ class TrackingPTY(unittest.TestCase):
       if full_route:
        s=total_ticks*(math.pi*.065*(13/38)/(11*4*19))
        heading=-math.degrees(interp(route_yaw,s)-route_yaw[0])
+       if (figure_eight or compact_route) and "NMPC_V111_SCALE" in os.environ:
+        heading/=float(os.environ["NMPC_V111_SCALE"])
        gyro=math.degrees(reported*interp(route_k,s))
       if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
        gyro=yaw_spike;yaw_sent+=1
@@ -495,6 +497,10 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['route_goal_reached'],'1')
      self.assertEqual(summary['reason'],'completed')
      self.assertEqual(summary['state_estimator'],estimator)
+     if 'NMPC_V111_SCALE' in os.environ:
+      self.assertEqual(summary['v11_verified'],'1')
+      self.assertAlmostEqual(float(summary['heading_scale']),float(os.environ['NMPC_V111_SCALE']))
+      self.assertTrue((p/'out/ekf_diagnostics.csv').stat().st_size>1000)
      self.assertGreaterEqual(float(summary['full_route_progress_m']),float(route_rows[-1]['s_m'])-.031)
      if compact_route:
       self.assertEqual(summary["ground_compact_route"],compact_route)
@@ -723,3 +729,4 @@ class TrackingPTY(unittest.TestCase):
    self.assertIn('requires /dev/pts/N',r.stderr)
    self.assertFalse((p/'out').exists())
 if __name__=='__main__':unittest.main()
+

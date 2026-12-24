@@ -64,6 +64,28 @@ void GroundEstimator::observe(Vector h, double innovation, double sigma) {
     for (int j=0;j<4;++j) ph[i]+=cov_[i][j]*h[j];
     variance+=ph[i]*h[i];
   }
+  if (joseph) {
+    if (updates<4) {
+      this->innovation[updates]=innovation;
+      this->variance[updates]=variance;
+      nis[updates++]=innovation*innovation/variance;
+    }
+    Matrix a{}, ap{}, next{};
+    for(int i=0;i<4;++i) {
+      const double gain=ph[i]/variance;
+      z_[i]+=gain*innovation;
+      for(int j=0;j<4;++j) a[i][j]=(i==j)-gain*h[j];
+    }
+    for(int i=0;i<4;++i) for(int j=0;j<4;++j)
+      for(int k=0;k<4;++k) ap[i][j]+=a[i][k]*cov_[k][j];
+    for(int i=0;i<4;++i) for(int j=0;j<=i;++j) {
+      double v=ph[i]*ph[j]*sigma*sigma/(variance*variance);
+      for(int k=0;k<4;++k) v+=ap[i][k]*a[j][k];
+      next[i][j]=next[j][i]=v;
+    }
+    cov_=next;
+    return;
+  }
   for (int i=0;i<4;++i) {
     z_[i]+=ph[i]*innovation/variance;
     for (int j=0;j<4;++j) cov_[i][j]-=ph[i]*ph[j]/variance;
@@ -71,6 +93,7 @@ void GroundEstimator::observe(Vector h, double innovation, double sigma) {
 }
 
 bool GroundEstimator::update(const Telemetry &t, const Pose &raw, bool prearm) {
+  updates=0;
   if (legacy_) { pose_=cg_=raw; return true; }
   ax_=ay_=0; // no acceleration measurement on stationary/kinematic frames
   const double lr=m_[5];
