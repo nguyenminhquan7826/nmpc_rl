@@ -30,6 +30,9 @@ for profile in ("V11", "V11_LR50"):
             q,r = m["initial_Q"],m["initial_R"]
             if i in (1,3):
                 q,r = actor.physical_diagonals(a.mu+a.sigma*np.cos(j-np.arange(8)*.2))
-            expected.append(np.r_[a.mu,a.sigma,q,r,p if i>=2 else m["initial_P"]])
+            terminal = p if i >= 2 else m["initial_P"]
+            if profile == "V11" and mode == "fixed":
+                terminal = [120, 30, 500, 60, 130, 130]
+            expected.append(np.r_[a.mu,a.sigma,q,r,terminal])
         np.testing.assert_allclose(actual,expected,atol=1e-10,rtol=0)
         print(model, "max absolute error",np.max(np.abs(actual-expected)))

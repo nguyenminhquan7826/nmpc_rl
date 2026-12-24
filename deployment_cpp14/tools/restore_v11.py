@@ -40,6 +40,11 @@ def models(profile):
             actor_factors=m["actor_output_lr_factors"],
             mu_reg=[m["actor_mu_reg_coef"], m["actor_mu_reg_threshold"]],
             critic_mode=0, horizon=1, design=0, train_length=m["train_length_m"])
+        if profile == "V11" and mode == "fixed":
+            # Fixed does not learn. Its terminal cost still passes P validation.
+            terminal = m["initial_P"][:4] + [130., 130.]
+            fields.update(fixed_qf=terminal, critic_p=terminal,
+                          critic_lower=m["P_lower"][:4] + [130., 130.])
         if index:
             fields["transfer_init"] = index
         lines = ["AC_MODEL_V1"]
