@@ -165,6 +165,10 @@ RC=0
 # Retain partial logs/plots even when the run stopped on a guard.
 PLOT_RC=0
 if [ -d "$OUT" ]; then
+    if [[ "${START_POSE:-}" == manual && -n "${CAMERA_POSE_ROW:-}" ]]; then
+        printf '%s\n' 'route,mode,camera_x_m,camera_y_m,camera_yaw_deg,x0_m,y0_m,yaw0_deg,ref_minus_x_cm,ref_minus_y_cm,ref_minus_yaw_deg' \
+            "$CAMERA_POSE_ROW" > "$OUT/initial_pose.csv"
+    fi
     if [ -f "$OUT/summary.txt" ]; then
         cat "$OUT/summary.txt"
     fi
