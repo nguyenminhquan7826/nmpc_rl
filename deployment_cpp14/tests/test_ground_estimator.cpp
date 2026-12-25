@@ -1,3 +1,4 @@
+#include "tracking_bench_guard.hpp"
 #include "ground_estimator.hpp"
 #include "reference_path.hpp"
 #include <cassert>
@@ -62,6 +63,21 @@ int main(int argc, char **argv) {
     auto path=ReferencePath::load_csv(argv[k]);
     auto cad=path;
     path.use_cg_heading(lr);
+    if(k==1) {
+      // A Fixed, packet 53740. Last accepted projections from packet 53739.
+      CorridorEvidence evidence;
+      Pose sample{};
+      sample.travel=7.22783;
+      sample.x=3.7866091461174141;sample.y=1.2626320099542978;sample.yaw=5.1574722256732297;
+      double progress=7.2960394585, distance=0;
+      assert(ground_reference_pose_ok(path,sample,progress,distance,&evidence));
+      assert(std::abs(evidence.yaw_error-.146198)<1e-5);
+      sample.x=3.7896335869214623;sample.y=1.2608033725150181;sample.yaw=5.1619312541593;
+      progress=7.2981084587;
+      assert(!ground_reference_pose_ok(path,sample,progress,distance,&evidence));
+      assert(std::string(evidence.reason)=="yaw" && std::abs(evidence.yaw_error-.153698)<1e-5);
+      assert(progress==7.2981084587);
+    }
     for (size_t i=0;i<path.rows().size();++i) {
       const auto &x=path.rows()[i].state, &r=cad.rows()[i].state;
       near(x[4],r[4]); near(x[5],r[5]); near(x[1],lr*x[3]);
@@ -69,3 +85,4 @@ int main(int argc, char **argv) {
     }
   }
 }
+

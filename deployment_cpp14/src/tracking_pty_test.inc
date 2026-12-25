@@ -556,6 +556,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         std::abs(t.gyro_dps*pi/180)<=.1 && t.servo_deg==75 && t.pwm==0;
       fault_stable=stopped?fault_stable+1:0;
       events<<now()<<",fault_stop_sample,"<<t.sequence<<','<<stopped<<'\n';events.flush();
+      events<<now()<<",fault_coast,"<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
+            <<','<<t.total_ticks<<','<<t.speed<<','<<t.gyro_dps<<','<<t.yaw_deg
+            <<','<<t.servo_deg<<','<<t.pwm<<','<<healthy<<'\n';
       if (fault_stable>=3) {stationary=true;wire=WirePhase::Done;}
       return;
     }
@@ -770,12 +773,27 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     last_sample=now();
     const auto &pose=observer.pose();
     if(full_route) {
-      if(!ground_reference_pose_ok(guard_path,pose,full_progress,full_cte) ||
-         (o.estimator!="legacy" && !ground_reference_pose_ok(
-             guard_path,observer.kinematic(),cg_progress,cg_cte))) {
-        events<<now()<<",ground_reference_corridor_fault,"<<t.sequence<<",s="<<full_progress
+      CorridorEvidence primary,kin;
+      const bool ok=ground_reference_pose_ok(guard_path,pose,full_progress,full_cte,&primary);
+      if(!ok || (o.estimator!="legacy" && !ground_reference_pose_ok(
+             guard_path,observer.kinematic(),cg_progress,cg_cte,&kin))) {
+        const double fault_time=now();
+        fail("ground_odometry_envelope"); // Send STOP before writing diagnostics.
+        const auto &hit=ok?kin:primary;
+        events<<fault_time<<",ground_reference_corridor_fault,"<<t.sequence<<",s="<<full_progress
               <<",travel="<<pose.travel<<",x="<<pose.x<<",y="<<pose.y<<'\n';
-        events.flush();fail("ground_odometry_envelope");return;
+        summary<<std::setprecision(12)
+               <<"corridor_fault_packet="<<t.sequence
+               <<"\ncorridor_fault_source="<<(ok?"kinematic":o.estimator.c_str())
+               <<"\ncorridor_fault_check="<<hit.reason
+               <<"\ncorridor_candidate_s_m="<<hit.s
+               <<"\ncorridor_distance_m="<<hit.distance
+               <<"\ncorridor_travel_error_m="<<hit.travel_error
+               <<"\ncorridor_yaw_error_rad="<<hit.yaw_error
+               <<"\ncorridor_primary_yaw_error_rad="<<primary.yaw_error
+               <<"\ncorridor_servo_cmd_deg="<<t.servo_deg
+               <<"\ncorridor_gyro_dps="<<t.gyro_dps<<'\n';
+        events.flush();return;
       }
       full_peak_cte=std::max(full_peak_cte,full_cte);
     }

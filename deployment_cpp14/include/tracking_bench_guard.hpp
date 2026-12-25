@@ -66,9 +66,15 @@ inline bool ground_arc_pose_ok(const Pose &p,double x0,double y0,double yaw0,
          progress>=-.01&&progress<=progress_max&&std::abs(cte)<=.05&&
          std::abs(yaw_error)<=.15;
 }
+struct CorridorEvidence {
+  const char *reason="invalid_pose_or_progress";
+  double s=NAN, distance=NAN, travel_error=NAN, yaw_error=NAN;
+};
 // Independent local corridor: never search a distant segment or jump at a crossing.
 inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,
-                                     double &progress,double &cte) {
+                                     double &progress,double &cte,
+                                     CorridorEvidence *out=nullptr) {
+  if(out) *out=CorridorEvidence{};
   if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.yaw)||
      !std::isfinite(p.travel)||p.travel<-.01||p.travel>path.end()-path.start()+.10||
      !std::isfinite(progress)||progress<path.start()||progress>path.end())return false;
@@ -90,10 +96,21 @@ inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,
     const double d=std::hypot(p.x-a.state[4]-t*dx,p.y-a.state[5]-t*dy);
     if(d<best){best=d;s_best=a.s+t*ds;}
   }
-  if(!std::isfinite(best)||best>.05||std::abs(s_best-path.start()-p.travel)>.30)return false;
+  const double gap=s_best-path.start()-p.travel;
+  if(out){out->s=s_best;out->distance=best;out->travel_error=gap;}
+  if(!std::isfinite(best)||best>.05||std::abs(gap)>.30) {
+    if(out) out->reason=!std::isfinite(best)?"projection":best>.05?"distance":"travel";
+    return false;
+  }
   const auto x=path.interpolate(s_best);
   const double e=p.yaw-x[2];
-  if(std::abs(std::atan2(std::sin(e),std::cos(e)))>.15)return false;
+  const double yaw_error=std::atan2(std::sin(e),std::cos(e));
+  if(out) out->yaw_error=yaw_error;
+  if(!std::isfinite(yaw_error)||std::abs(yaw_error)>.15) {
+    if(out) out->reason="yaw";
+    return false;
+  }
+  if(out) out->reason="ok";
   progress=s_best;cte=best;return true;
 }
 inline bool bench_servo_ok(int servo,bool allow_steering=false,bool wide=false,bool servo25=false,bool servo30=false) {
@@ -178,3 +195,4 @@ inline double bench_window_speed(const Telemetry &t,const Telemetry &prev) {
   return bench_tick_delta(t.total_ticks,prev.total_ticks)*Config{}.metres_per_count/(dt*.001);
 }
 }
+
