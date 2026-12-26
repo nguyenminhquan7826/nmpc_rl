@@ -189,6 +189,27 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ensure(bool(out112),"Cannot open shadow log");
     out112<<std::setprecision(16)<<"seq,enc_ms,imu_ms,sys,gyro,accel,mag,x_m,y_m,yaw_rad,travel_m,nis_r\n";
   }
+  // V11.3 is observational only. Start from the same raw pose, never the
+  // corrected V11.1 measurement or V11.2 output.
+  const char *enable113=std::getenv("NMPC_V113_SHADOW");
+  HeadingTrial heading113;
+  std::unique_ptr<Shadow112> shadow113;
+  std::ofstream out113;
+  bool valid113=true;
+  unsigned rows113=0;
+  double last_host113=0;
+  std::uint32_t enc113=0,imu113=0;
+  if(enable113) {
+    ensure(std::string(enable113)=="1" && gain && trial.scale==1.014 && !bias_env &&
+           scale112 && std::string(scale112)=="0.967" && o.estimator=="ekf",
+           "V113 requires 1, EKF, V111 scale 1.014, no bias and V112 scale 0.967");
+    heading113.configure("1.013",false);
+    out113.open(o.output+"/shadow113.csv");
+    ensure(bool(out113),"Cannot open shadow113.csv");
+    out113<<std::setprecision(16)<<"seq,enc_ms,imu_ms,host_s,dt_encoder_s,dt_imu_s,dt_host_s,"
+      "x_m,y_m,yaw_rad,travel_m,raw_travel_m,yaw_raw,yaw_corrected,gyro_raw,gyro_corrected,"
+      "heading_scale,encoder_scale,innovation_yaw,nis_yaw,innovation_r,nis_r\n";
+  }
   std::ofstream diag;
   if(gain) {
     diag.open(o.output+"/ekf_diagnostics.csv");
@@ -296,6 +317,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   odom_cfg.max_speed=speed020?.30:.20;
   Odometry odom(odom_cfg);
   const auto vehicle=field(config,"model",9);
+  if(enable113) shadow113.reset(new Shadow112(vehicle,integer(config,"servo_sign",-1,1),"0.973",false));
   if(scale112) shadow112.reset(new Shadow112(vehicle,integer(config,"servo_sign",-1,1),scale112,true));
   GroundEstimator observer(o.estimator,vehicle,integer(config,"servo_sign",-1,1));
   auto guard_path=path;
@@ -685,6 +707,33 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       fail("ground_estimator_invalid");return;
     }
     if(gain && accepted_sample && (!tag || tag_applied)) {
+      if(shadow113 && valid113) {
+        try {
+          const double stamp=now();
+          const bool prearm=wire==WirePhase::WaitHealthy;
+          const auto corrected=heading113.update(t,raw_pose,prearm);
+          valid113=shadow113->update(t,corrected,prearm);
+          if(valid113) {
+            const auto &filter=shadow113->filter;
+            const auto &pose=filter.pose();
+            out113<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms<<','<<stamp;
+            if(rows113) out113<<','<<std::uint32_t(t.enc_ms-enc113)*.001
+              <<','<<std::uint32_t(t.imu_ms-imu113)*.001<<','<<stamp-last_host113;
+            else out113<<",,,";
+            out113<<','<<pose.x<<','<<pose.y<<','<<pose.yaw<<','<<pose.travel<<','<<raw_pose.travel
+              <<','<<raw_pose.yaw<<','<<corrected.yaw<<','<<raw_pose.r<<','<<corrected.r<<",1.013,0.973";
+            for(int j:{1,2}) {
+              if(filter.updates>j) out113<<','<<filter.innovation[j]<<','<<filter.nis[j];
+              else out113<<",,";
+            }
+            out113<<'\n';
+            last_host113=stamp; enc113=t.enc_ms; imu113=t.imu_ms;
+            ++rows113;
+            valid113=bool(out113);
+          }
+        } catch(const std::exception &) { valid113=false; }
+        if(!valid113) std::cerr<<"V11.3 shadow unavailable; discard this comparison\n";
+      }
       if(shadow112 && valid112) {
         valid112=shadow112->update(t,measurement,wire==WirePhase::WaitHealthy);
         if(valid112) {
@@ -1282,6 +1331,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     out112.flush();
     summary<<"shadow112_valid="<<(valid112 && bool(out112))<<"\nshadow112_scale="<<scale112
            <<"\nshadow112_lr_m=0.11\nshadow112_lf_m=0.14\nshadow112_imu_x_m=-0.05\nshadow112_imu_y_m=-0.05\n";
+  }
+  if(enable113) {
+    out113.flush();
+    summary<<"shadow113_valid="<<(rows113 && valid113 && bool(out113))
+           <<"\nshadow113_rows="<<rows113<<"\nshadow113_heading_scale=1.013\nshadow113_encoder_scale=0.973"
+           <<"\nshadow113_lf_m=0.14\nshadow113_lr_m=0.11\nshadow113_adaptive=0\nshadow113_control=0\n";
   }
   summary<<"state_estimator="<<o.estimator
          <<"\nrear_to_cg_m="<<vehicle[5]
