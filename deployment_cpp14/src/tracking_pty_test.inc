@@ -179,6 +179,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       acks(o.output+"/tracking_acks.csv");
   ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary)&&bool(states)&&
          bool(controls)&&bool(transitions)&&bool(acks),"Cannot create tracking logs");
+  const char *scale112=std::getenv("NMPC_V112_SHADOW");
+  std::unique_ptr<Shadow112> shadow112;
+  std::ofstream out112;
+  bool valid112=true;
+  if(scale112) {
+    ensure(gain && o.estimator=="ekf","Shadow requires V111 heading and ekf");
+    out112.open(o.output+"/shadow112.csv");
+    ensure(bool(out112),"Cannot open shadow log");
+    out112<<std::setprecision(16)<<"seq,enc_ms,imu_ms,sys,gyro,accel,mag,x_m,y_m,yaw_rad,travel_m,nis_r\n";
+  }
   std::ofstream diag;
   if(gain) {
     diag.open(o.output+"/ekf_diagnostics.csv");
@@ -286,6 +296,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   odom_cfg.max_speed=speed020?.30:.20;
   Odometry odom(odom_cfg);
   const auto vehicle=field(config,"model",9);
+  if(scale112) shadow112.reset(new Shadow112(vehicle,integer(config,"servo_sign",-1,1),scale112,true));
   GroundEstimator observer(o.estimator,vehicle,integer(config,"servo_sign",-1,1));
   auto guard_path=path;
   if (o.estimator!="legacy") guard_path.use_cg_heading(vehicle[5]);
@@ -674,6 +685,19 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       fail("ground_estimator_invalid");return;
     }
     if(gain && accepted_sample && (!tag || tag_applied)) {
+      if(shadow112 && valid112) {
+        valid112=shadow112->update(t,measurement,wire==WirePhase::WaitHealthy);
+        if(valid112) {
+          const auto &alt=shadow112->filter;
+          const auto &p=alt.pose();
+          out112<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms;
+          for(int shift:{6,4,2,0}) out112<<','<<((t.calibration>>shift)&3);
+          out112<<','<<p.x<<','<<p.y<<','<<p.yaw<<','<<p.travel<<',';
+          if(alt.updates>=3) out112<<alt.nis[2];
+          out112<<'\n';
+          valid112=bool(out112);
+        }
+      }
       diag<<now()<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms<<','<<t.calibration
           <<','<<raw_pose.r<<','<<measurement.r<<','<<trial.bias<<','<<raw_pose.yaw
           <<','<<measurement.yaw<<','<<observer.updates;
@@ -1254,6 +1278,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(gain) summary<<"heading_scale="<<trial.scale<<"\ngyro_bias_rad_s="<<trial.bias
     <<"\ngyro_samples="<<trial.samples<<"\ngyro_mean="<<trial.mean<<"\ngyro_sd="<<trial.sd()
     <<"\nv11_verified=1\njoseph=1\n";
+  if(scale112) {
+    out112.flush();
+    summary<<"shadow112_valid="<<(valid112 && bool(out112))<<"\nshadow112_scale="<<scale112
+           <<"\nshadow112_lr_m=0.11\nshadow112_lf_m=0.14\nshadow112_imu_x_m=-0.05\nshadow112_imu_y_m=-0.05\n";
+  }
   summary<<"state_estimator="<<o.estimator
          <<"\nrear_to_cg_m="<<vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x

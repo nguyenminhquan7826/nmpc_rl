@@ -1,6 +1,8 @@
 #include "hardware_session.hpp"
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"
+#include "v112.hpp"
+#include <memory>
 #include "tag_start.hpp"
 #include "tracking_flow.hpp"
 #include "tracking_slots.hpp"

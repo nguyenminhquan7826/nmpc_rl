@@ -34,7 +34,9 @@ void GroundEstimator::predict(double dt, double delta) {
   // Euler substeps with linearization of each nonlinear transition.
   const int n=static_cast<int>(std::ceil(dt/.01));
   const double h=dt/n;
-  const Vector q{{.08,.02,.002,.08}}; // process std per sqrt(s)
+  // Increase yaw-rate process noise smoothly with prior turn rate.
+  const double turn=std::fmin(1.,std::abs(z_[3])/.30);
+  const Vector q{{.08,.02,.002,adaptive112_ ? .10+.05*turn : .08}}; // process std per sqrt(s)
   for (int step=0;step<n;++step) {
     const auto d=derivative(z_,delta);
     Matrix f{}, fp{}, next{};

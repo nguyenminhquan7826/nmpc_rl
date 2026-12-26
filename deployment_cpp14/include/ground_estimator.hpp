@@ -22,11 +22,17 @@ public:
   double bias_x() const { return bx_; }
   double bias_y() const { return by_; }
   unsigned accel_updates() const { return accel_updates_; }
+  void configure_shadow112(bool adaptive) {
+    m_[4]=.14; m_[5]=.11;
+    adaptive112_=adaptive;
+    joseph=true;
+  }
   bool joseph=false;
   Vector innovation{}, nis{}, variance{};
   int updates=0;
   const Matrix &covariance() const {return cov_;}
 private:
+  bool adaptive112_=false;
   bool legacy_, dynamic_, use_accel_, initialized_=false;
   std::vector<double> m_;
   int sign_;

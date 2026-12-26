@@ -1,6 +1,8 @@
 // No serial transport. Join only the TEL packets accepted by the original run.
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"
+#include "v112.hpp"
+#include <memory>
 #include "numeric_io.hpp"
 #include <fstream>
 #include <iomanip>
@@ -9,18 +11,24 @@
 using namespace deployment;
 
 int main(int argc,char **argv) try {
-  ensure(argc==3 || (argc==4 && std::string(argv[2])=="ekf"),"Usage: replay_ground RUN_DIR legacy|cg|ekf|ekf-imu [heading_scale_for_ekf] > estimate.csv");
+  ensure(argc==3 || ((argc==4 || argc==6) && std::string(argv[2])=="ekf"),"Usage: replay_ground RUN_DIR legacy|cg|ekf|ekf-imu [heading_scale_for_ekf [encoder_scale geometry|adaptive]] > estimate.csv");
   const auto dir=std::string(argv[1])+"/";
   const auto settings=read_numbers(dir+"effective_settings.txt","NMPC_HARDWARE_V1");
   GroundEstimator estimator(argv[2],field(settings,"model",9),integer(settings,"servo_sign",-1,1));
   HeadingTrial trial;
-  if(argc==4){trial.configure(argv[3],false);estimator.joseph=true;}
+  std::unique_ptr<Shadow112> shadow;
+  if(argc==6) {
+    const std::string mode=argv[5];
+    ensure(mode=="geometry" || mode=="adaptive","Unknown V112 variant");
+    shadow.reset(new Shadow112(field(settings,"model",9),integer(settings,"servo_sign",-1,1),argv[4],mode=="adaptive"));
+  }
+  if(argc>=4){trial.configure(argv[3],false);estimator.joseph=true;}
   std::ifstream states(dir+"tracking_states.csv"), rx(dir+"rx.log");
   std::string row,line,status;
   ensure(rx && std::getline(states,row) && row.find("host_s,source,packet_seq,enc_ms,imu_ms,accepted,status,physical_x,physical_y,physical_yaw,")==0,
          "Expected Stage39 tracking_states.csv and rx.log");
   std::cout<<std::setprecision(16)
-           <<"host_s,packet_seq,enc_ms,x_m,y_m,yaw_rad,vy_mps,r_radps,travel_m,ax_cg,ay_cg\n";
+           <<"host_s,packet_seq,enc_ms,x_m,y_m,yaw_rad,vy_mps,r_radps,travel_m,ax_cg,ay_cg"<<(shadow?",nis_r":"")<<"\n";
   Odometry odom;
   size_t count=0;
   bool stationary=true;
@@ -45,10 +53,14 @@ int main(int argc,char **argv) try {
     ensure(found,"Missing accepted TEL packet "+f[2]);
     ensure(odom.update(t,status),"Odometry rejected packet "+f[2]);
     if (t.speed!=0 || t.pwm!=0) stationary=false;
-    ensure(estimator.update(t,argc==4?trial.update(t,odom.pose(),stationary):odom.pose(),stationary),"Invalid estimator input or insufficient stationary calibration at "+f[2]);
-    const auto &p=estimator.pose();
+    const auto sample=argc>=4?trial.update(t,odom.pose(),stationary):odom.pose();
+    ensure(shadow?shadow->update(t,sample,stationary):estimator.update(t,sample,stationary),"Invalid estimator input or insufficient stationary calibration at "+f[2]);
+    const auto &active=shadow?shadow->filter:estimator;
+    const auto &p=active.pose();
     std::cout<<f[0]<<','<<t.sequence<<','<<t.enc_ms<<','<<p.x<<','<<p.y<<','<<p.yaw
-             <<','<<p.vy<<','<<p.r<<','<<p.travel<<','<<estimator.ax()<<','<<estimator.ay()<<'\n';
+             <<','<<p.vy<<','<<p.r<<','<<p.travel<<','<<active.ax()<<','<<active.ay();
+    if(shadow){std::cout<<',';if(active.updates>=3)std::cout<<active.nis[2];}
+    std::cout<<'\n';
     ++count;
   }
   ensure(count && estimator.ready() && states.eof(),"No complete sample stream");
