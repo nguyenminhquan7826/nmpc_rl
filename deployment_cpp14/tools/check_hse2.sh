@@ -8,6 +8,8 @@ rm -f build/hse2_pty.sha256
 bash tools/check_v112.sh
 python3 tools/restore_v11.py --check
 g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/hse2_replay.cpp -o build/hse2_replay
+g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse_timing.cpp -o build/test_hse_timing
+build/test_hse_timing "$(mktemp build/hse_log_XXXXXXXX)"
 python3 tools/audit_hse2.py
 python3 tools/single_hse2.py
 if [[ ${1:-} == --pty ]]; then
