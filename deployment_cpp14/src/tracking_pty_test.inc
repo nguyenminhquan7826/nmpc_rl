@@ -173,10 +173,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if (tag) copy_file(o.tag_settings,o.output+"/tag_start.settings");
   std::ofstream tx(o.output+"/tx.log"), raw(o.output+"/rx.log"),
       events(o.output+"/events.csv"), summary(o.output+"/summary.txt");
-  std::ofstream states(o.output+"/tracking_states.csv"),
-      controls(o.output+"/tracking_control.csv"),
-      transitions(o.output+"/tracking_transitions.csv"),
-      acks(o.output+"/tracking_acks.csv");
+  DeferredCsv states(o.output+"/tracking_states.csv",full_route),
+      controls(o.output+"/tracking_control.csv",full_route),
+      transitions(o.output+"/tracking_transitions.csv",full_route);
+  std::ofstream acks(o.output+"/tracking_acks.csv");
   ensure(bool(tx)&&bool(raw)&&bool(events)&&bool(summary)&&bool(states)&&
          bool(controls)&&bool(transitions)&&bool(acks),"Cannot create tracking logs");
   const char *scale112=std::getenv("NMPC_V112_SHADOW");
@@ -197,7 +197,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool hse_control=hse_mode=="control";
   Hse2 hse;
   bool hse_valid=true;
-  std::ofstream hse_log;
+  DeferredCsv hse_log;
   bool hse_inside=true;
   double hse_progress=path.start(),hse_cte=0;
   if(hse_env) {
@@ -207,7 +207,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            full_route && speed020 &&
            o.ground_vx_upper030 && use_v80 && !tag && !hil && !neutral,
            "HSE2 requires a standalone PTY, cg guard and no legacy filter flags");
-    hse_log.open(o.output+"/hse2.csv");
+    hse_log.open(o.output+"/hse2.csv",full_route);
     ensure(bool(hse_log),"Cannot open hse2.csv");
     hse_log<<std::setprecision(17)<<"seq,host_s,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,raw_r,raw_yaw,speed,x,y,yaw,r,vy,v120,v_filter,bias,rest,reject,nis_r,nis_yaw,nis_v,nis_zero,nis_bias,guard_x,guard_y,guard_yaw,compute_us,control\n";
     std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed HSE2\n";
@@ -230,9 +230,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       "x_m,y_m,yaw_rad,travel_m,raw_travel_m,yaw_raw,yaw_corrected,gyro_raw,gyro_corrected,"
       "heading_scale,encoder_scale,innovation_yaw,nis_yaw,innovation_r,nis_r\n";
   }
-  std::ofstream diag;
+  DeferredCsv diag;
   if(gain) {
-    diag.open(o.output+"/ekf_diagnostics.csv");
+    diag.open(o.output+"/ekf_diagnostics.csv",full_route);
     ensure(bool(diag),"Cannot open EKF diagnostics");
     diag<<std::setprecision(16)<<"host_s,seq,enc_ms,imu_ms,calib,gyro_raw,gyro_corrected,bias,yaw_raw,yaw_corrected,updates";
     for(auto channel:{"vx","yaw","r","slip"})
@@ -260,7 +260,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   for(int j=0;j<6;++j)transitions<<",next_error"<<j;
   transitions<<",actor_advantage_first_transition,actor_advantages\n";
   acks<<"host_s,seq,armed,reason,mcu_ms,last_seq,matched,wait_ms\n";
-  for(auto *s:{&states,&controls,&transitions,&acks})s->precision(17);
+  for(auto *s:{&states,&controls,&transitions})s->precision(17);
+  acks.precision(17);
   Keyboard keyboard(operator_gate);
   Serial port;
   port.open_device(o.device);
@@ -315,9 +316,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
 #else
   velocity_shadow::VelocityShadow estimator;
 #endif
-  std::ofstream velocity_log;
+  DeferredCsv velocity_log;
   if(use_v80) {
-    velocity_log.open(o.output+"/tracking_velocity.csv");
+    velocity_log.open(o.output+"/tracking_velocity.csv",full_route);
     ensure(bool(velocity_log),"Cannot create velocity log");
     velocity_log<<"packet_seq,enc_ms,raw_vx,v80,valid,reset\n"<<std::setprecision(17);
   }
@@ -480,7 +481,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       std::abs(std::atan2(std::sin(p.yaw-initial[2]),
                          std::cos(p.yaw-initial[2])))<=.15;
   };
-  auto consume=[&](const std::string &line) {
+  std::vector<PacketTime> timing;
+  if(full_route)timing.reserve(8192);
+  PacketTime dummy{}, *selected_time=nullptr;
+  bool timing_ok=true;
+  auto consume=[&](const std::string &line,double received) {
     Ack a{};
     if (line.compare(0,4,"ACK,")==0) {
       if (!parse_ack(line,a)) return;
@@ -588,6 +593,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       return;
     }
+    if(full_route && timing.size()==8192)timing_ok=false;
+    if(!timing_ok && !faulting()){
+      fail("packet_time_capacity");return;
+    }
+    const bool record=full_route && timing.size()<8192;
+    if(record)timing.emplace_back();
+    auto &pt=record?timing.back():dummy;
+    pt.seq=t.sequence;pt.rx=received;pt.parse=now();
     trace_rx("tel_parsed",0.,line.size(),t.sequence,t.enc_ms,t.imu_ms);
     if (wire==WirePhase::FaultSettling) {
       // Independent raw post-STOP evidence: do not clear a faulted odometer
@@ -740,11 +753,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if(hse_control && accepted_sample && hse_valid) {
         const auto start=now();
         hse_valid=hse.update(t,raw_pose);
-        const double us=(now()-start)*1e6;
+        pt.filter=now();
+        const double us=(pt.filter-start)*1e6;
         if(!hse_valid){ fail("hse2_bad_sample");return; }
         const auto &v=hse.pose;
         const auto &old=observer.pose();
-        hse_log<<t.sequence<<','<<start<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
+        hse_log<<t.sequence<<','<<received<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<t.enc_sequence<<','<<t.imu_sequence<<','<<t.read_start_ms<<','<<t.read_end_ms
           <<','<<t.total_ticks<<','<<t.pwm<<','<<t.servo_deg<<','<<t.flags<<','<<t.calibration
           <<','<<t.gyro_dps<<','<<t.yaw_deg<<','<<raw_pose.r<<','<<raw_pose.yaw<<','<<t.speed
@@ -754,6 +768,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         hse_log<<','<<old.x<<','<<old.y<<','<<old.yaw<<','<<us<<','<<hse_control<<'\n';
         if(!hse_log){hse_valid=false;fail("hse2_log_io");return;}
       }
+    if(!hse_control)pt.filter=now();
     if(gain && accepted_sample && (!tag || tag_applied)) {
       if(shadow113 && valid113) {
         try {
@@ -808,7 +823,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     const auto &observed=hse_control?hse.pose:observer.pose();
     // Start replay at the actual tag baseline. Pre-lock TEL stays in rx.log.
-    if (!tag || tag_applied) states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
+    if (!tag || tag_applied) states<<(full_route?received:now())<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<accepted_sample<<','<<status<<','<<observed.x<<','<<observed.y
           <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
           <<','<<t.pwm<<','<<t.total_ticks<<','<<observed.vy
@@ -893,7 +908,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     // v40/v80 remain raw safety checks. Never feed them to HSE2 or mix into NMPC.
     if(hse_control)model_vx=hse.filtered_v;
-    last_sample=now();
+    last_sample=full_route?received:now();
     const auto &pose=observer.pose();
     if(full_route) {
       CorridorEvidence primary,kin;
@@ -1043,7 +1058,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         return;
       }
       const auto phase_before=flow.phase();
-      const auto arrival=now();
+      pt.decision=now();
+      const auto arrival=full_route?received:pt.decision;
       Telemetry feedback_sample=t;
       Pose feedback_pose=hse_control?hse.pose:pose;
       if (hil) {
@@ -1073,6 +1089,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         // Safety checks still apply to intermediate samples. A sample at
         // a missed slot cannot update the critic or restart the epoch.
         if (feedback_sample.speed<tracking_floor) {fail("tracking_speed_outside_domain");return;}
+        pt.deadline=slots.due()+session.period()+.025;
         const auto selected=slots.classify(t,arrival);
         if (selected==TrackingSlots::Sample::Invalid) {
           ++missed_slots;fail("tracking_slot_sample_invalid");return;
@@ -1080,7 +1097,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
       const auto before_servo_waits=flow.startup_servo_waits();
-      flow.feedback(feedback_sample,feedback_pose,arrival,tracking_runs>=o.tracking_pty_steps,model_vx);
+      if(full_route && slots.active() && slots.expired(now())){
+        ++missed_slots;fail("tracking_processing_deadline");return;
+      }
+      // ACK and TEL may share one read. The lifecycle uses processing
+      // time to stay monotonic. The schedule and freshness use receive time.
+      flow.feedback(feedback_sample,feedback_pose,full_route?now():arrival,tracking_runs>=o.tracking_pty_steps,model_vx);
+      pt.feedback=now();
       if(flow.startup_servo_waits()!=before_servo_waits ||
           (phase_before==TrackingPhase::Start&&flow.reason()=="startup_servo_mismatch")) {
         events<<arrival<<','<<(flow.startup_servo_waits()!=before_servo_waits?
@@ -1093,7 +1116,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         max_abs_slot_error_ms=std::max(max_abs_slot_error_ms,
             std::abs(slots.lateness(arrival)-session.period())*1000);
         slots.advance(t,arrival);
-        selected_arrival=arrival;
+        selected_time=&pt;selected_arrival=arrival;
         const auto &u=flow.last_update();
         transitions<<arrival<<','<<source<<','<<flow.transitions()<<','
           <<flow.feedback_command_seq()<<','<<flow.proposal_encoder_ms()<<','<<t.enc_ms
@@ -1125,7 +1148,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (phase_before==TrackingPhase::Start && flow.phase()==TrackingPhase::Tracking) {
         if (!aligned(feedback_pose)) {fail("pty_handoff_alignment");return;}
         events<<now()<<",tracking_entered,"<<t.sequence<<'\n';events.flush();
-        slots.begin(t,arrival);
+        slots.begin(t,arrival);selected_time=&pt;
         selected_arrival=arrival;
       }
       if (flow.phase()==TrackingPhase::Stopped) {
@@ -1180,6 +1203,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (fd.revents&POLLIN) {
         char data[1024];const double read_begin=now();
         auto n=::read(port.fd,data,sizeof(data));
+        const double received=now();
         trace_rx("read",(now()-read_begin)*1000,n>0?static_cast<std::size_t>(n):0);
         if (n<0 && (errno==EAGAIN||errno==EINTR)) continue;
         ensure(n>0,"PTY read failed");
@@ -1200,7 +1224,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
             if (valid) {
               const double frame_begin=now();
               trace_rx("frame_begin",0.,frame.size());
-              consume(frame);
+              consume(frame,received);
               trace_rx("frame_end",(now()-frame_begin)*1000,frame.size());
             }
             else if(use_v80) {
@@ -1288,8 +1312,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         ++startup_runs;next_send=now()+session.period();
       } else if (flow.phase()==TrackingPhase::Tracking && slots.admit(now())) {
         const auto begin=now();
+        if(full_route && begin-selected_arrival>session.period()*.5625){
+          fail("tracking_sample_stale");continue;
+        }
         const auto count_before=flow.proposal_count();
+        if(selected_time)selected_time->solve_start=begin;
         const bool proposed=flow.propose(begin);
+        if(selected_time)selected_time->solve_end=now();
         const double proposal_ms=(now()-begin)*1000;
         if (flow.proposal_count()!=count_before) {
           const auto &step=flow.proposal();
@@ -1338,9 +1367,15 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (!slots.mark_sent(ready) || !flow.tracking_sent(port.sequence+1,ready)) {
           ++missed_slots;fail("pty_tracking_send_rejected");continue;
         }
-        events<<begin<<",tracking_proposal_slot,"<<slots.index()<<'\n';events.flush();
+        events<<begin<<",tracking_proposal_slot,"<<slots.index()<<'\n';
         emit("RUN",command.speed,command.servo);
         ++tracking_runs;
+        const double written=std::chrono::duration<double>(port.last_write-origin).count();
+        if(selected_time)selected_time->tx=written;
+        if(full_route && written>=std::min(selected_arrival,slots.due())+session.period()){
+          ++missed_slots;fail("tracking_tx_deadline");continue;
+        }
+
       }
       if (flow.phase()==TrackingPhase::Fault) fail(flow.reason());
     }
@@ -1350,6 +1385,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     try {emit("STOP",0,75);} catch (...) {}
   }
   session.cancel();
+  bool csv_ok=true;
+  for(auto f:{&states,&controls,&transitions,&velocity_log,&diag,&hse_log})
+    if(!f->finish())csv_ok=false;
+  if(full_route){
+    timing_ok=write_packet_times(o.output+"/packet_times.csv",timing)&&timing_ok;
+    summary<<"packet_times_ok="<<timing_ok<<"\ndeferred_csv_ok="<<csv_ok<<'\n';
+  }
   raw.flush();
   if(use_v80)velocity_log.flush();
   bool rx_timing_written=false;
@@ -1521,7 +1563,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     std::cerr<<(o.tracking_ground_test?"First ground test: ":bench?"Raised-wheel bench: ":hil?"Neutral HIL: ":"Neutral preflight: ")<<reason<<", transitions="
              <<((hil||bench)?flow.transitions():neutral_transitions)<<", stop_ack="<<stop_ack
              <<", summary="<<o.output<<"/summary.txt\n";
-  return reason=="completed" && stationary && stop_ack &&
+  return csv_ok && timing_ok && (!full_route||rx_timing_written) && reason=="completed" && stationary && stop_ack &&
       (!neutral_only_test || (neutral_transitions==o.tracking_pty_steps &&
                     session.actor_updates()==0 && session.critic_updates()==0)) &&
       ((short_route||full_route)?route_goal_reached:(!(hil||bench) || flow.transitions()==o.tracking_pty_steps)) ? 0:2;
