@@ -1,3 +1,5 @@
+Phiên bản hiện tại trên nhánh experimental-hse2-timing-v1152 dùng [hướng dẫn V11.5.2](HSE2_V1152.md). Phần dưới ghi lại mốc V11.5.1.
+
 # V11.5.1 — Tách EKF và đồng nhất dữ liệu HSE
 
 Nhánh experimental-hse2-single-v1151. Không thay firmware STM32 V11.4B2 HSE.
