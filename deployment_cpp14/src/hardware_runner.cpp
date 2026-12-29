@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "hse2.hpp"
+#include "hse_timing.hpp"
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"
 #include "v112.hpp"
@@ -43,6 +44,7 @@ struct Serial {
   bool drive = false, owned = false, stop_confirmed = false, neutral_only = false;
   bool bench_only=false, bench_allow_steering=false, wide_steering=false, servo25=false, servo30=false, full_speed010=false, speed020=false;
   std::uint32_t sequence = 0;
+  Clock::time_point last_write{};
   std::ofstream *tx = nullptr;
   ~Serial() {
     if (fd >= 0) {
@@ -99,6 +101,7 @@ struct Serial {
         ::poll(&p, 1, 1);
       }
     }
+    last_write=Clock::now();
     if (tx) {
       *tx << frame;
       tx->flush();
