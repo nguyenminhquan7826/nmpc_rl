@@ -1,9 +1,17 @@
 #pragma once
+#include "tracking_slots.hpp"
+#include "tracking_lifecycle.hpp"
 #include <fstream>
 #include <iomanip>
 #include <vector>
 #include <cstdint>
 namespace deployment {
+// The epoch stays initialized after the last feedback. During STOP the
+// lifecycle owns ACK, coast and stationary deadlines, not the tracking slot.
+inline bool processing_overdue(TrackingPhase phase,const TrackingSlots& slots,double now){
+  return phase==TrackingPhase::Tracking && slots.active() && slots.expired(now);
+}
+
 // Single producer. Bounded RAM for high volume CSVs until the run exits.
 // Raw serial and command records remain separate for interrupted runs.
 class DeferredCsv : public std::ostream {
