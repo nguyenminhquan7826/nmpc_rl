@@ -35,6 +35,7 @@ if [[ -d "$out" ]]; then
     sha256sum build/hardware_runner "$model"
   } > "$out/hse2_manifest.txt"
   audit=0
+  python3 tools/hse2_timing.py "$out" || audit=$?
   python3 tools/single_hse2.py "$out" || audit=$?
   tar -czf "$out.tar.gz" "$out"
   echo "Archive $out.tar.gz"
