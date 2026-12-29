@@ -622,6 +622,11 @@ int main(int argc, char **argv) {
       config["du_upper"][1] =  0.12;
     }
     // A transferred Actor uses the same observation scale as in training.
+    if (std::getenv("NMPC_HSE2")) {
+      ensure(o.ground_rehearsal && o.tracking_pty_test && o.estimator=="cg",
+             "Single HSE2 is PTY only");
+      verify_v11(model,o.mode);
+    }
     if (std::getenv("NMPC_V111_SCALE")) {
       ensure((o.ground_figure_eight || o.ground_compact_route) && o.estimator=="ekf",
              "V11.1 requires A-D ekf");
