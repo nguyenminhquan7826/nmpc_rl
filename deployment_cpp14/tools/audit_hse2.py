@@ -1,6 +1,7 @@
 """Offline only. Match C++ results against the independent tracking_states stream."""
 import csv
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -52,7 +53,7 @@ def unit():
     print('PASS HSE2 turn, stationary bias, timing, sequence and gyro rejection')
 
 
-def audit(path):
+def audit(path, hardware=False):
     def read(name):
         with (path/name).open() as f:
             return list(csv.DictReader(f))
@@ -79,19 +80,47 @@ def audit(path):
                sum((t-mean)**2 for t in times)-1)
     result = {k:v for k,v in meta.items() if k.startswith('hse2_') or k in
               'reason route_goal_reached tracking_missed_slots stop_ack stationary_confirmed active_invalid_tel ground_rehearsal'.split()}
+    diag=read('hse2_diagnostics.csv')
+    require(len(diag)==len(live), 'diagnostic sample count')
+    for a,b in zip(live,diag):
+        require(a['seq']==b['seq'], 'diagnostic sequence mismatch')
+        require(all(math.isfinite(float(v)) for v in b.values()), 'nonfinite covariance/innovation')
+        # Cholesky of the symmetric upper-triangle covariance.
+        L=[[0.0]*6 for _ in range(6)]
+        for i in range(6):
+            for j in range(i+1):
+                v=float(b[f'P{j}{i}'])-sum(L[i][k]*L[j][k] for k in range(j))
+                if i==j:
+                    require(v>0, 'non-positive covariance')
+                    L[i][j]=math.sqrt(v)
+                else:
+                    L[i][j]=v/L[j][j]
+        for k in ('r','yaw','v','zero','bias'):
+            S=float(b[f'variance_{k}'])
+            nis=float(a[f'nis_{k}'])
+            require((S==-1 and nis==-1) or
+                    (S>0 and math.isclose(nis,float(b[f'innovation_{k}'])**2/S,
+                                           rel_tol=1e-10,abs_tol=1e-12)), 'NIS mismatch')
     control=read('tracking_control.csv')
     index={r['seq']:r for r in live}
     for c in control:
         r=index[c['packet_seq']]
         for j,k in enumerate('v_filter vy yaw r x y'.split()):
             require(abs(float(c[f'state{j}'])-float(r[k]))<1e-8, f'mixed state {k}')
-    result.update(states_checked=len(control),replay_match=True,max_error=max(errors),reject_rows=sum(r[4]!=0 for r in out),
+    result.update(covariance_positive_definite=True,nis_consistent=True,states_checked=len(control),replay_match=True,max_error=max(errors),reject_rows=sum(r[4]!=0 for r in out),
                   mcu_vs_host_ppm=round(ppm,2),duration_s=times[-1]-times[0],
                   max_compute_us=max(float(r['compute_us']) for r in live))
     report = json.dumps(result,indent=2,allow_nan=False)
     print(report)
     (path/'hse2_audit.json').write_text(report+'\n')
-    require(meta['hse2_valid']=='1' and meta['hse2_mode']=='control' and meta['ground_rehearsal']=='1' and meta['state_estimator']=='hse2', 'invalid HSE2 PTY')
+    require(meta['hse2_valid']=='1' and meta['state_estimator']=='hse2' and
+            meta['hse2_control']=='1', 'invalid HSE2')
+    if hardware:
+        require(meta['hse2_mode']=='hardware' and meta['ground_rehearsal']=='0' and
+                meta['ground_test']=='1' and meta['hse2_clock_screen']=='1',
+                'invalid HSE2 physical capture')
+    else:
+        require(meta['hse2_mode']=='control' and meta['ground_rehearsal']=='1', 'invalid HSE2 PTY')
     require(not any((path/f).exists() for f in ('shadow112.csv','shadow113.csv','ekf_diagnostics.csv')), 'legacy outputs detected')
     require(control and meta['reason']=='completed' and all(meta[k]=='1' for k in
             ['route_goal_reached','stop_ack','stationary_confirmed']) and
@@ -100,5 +129,6 @@ def audit(path):
 
 if __name__=='__main__':
     unit()
+    hardware='--hardware' in sys.argv[1:]
     for folder in sys.argv[1:]:
-        audit(Path(folder))
+        if folder!='--hardware':audit(Path(folder),hardware=hardware)
