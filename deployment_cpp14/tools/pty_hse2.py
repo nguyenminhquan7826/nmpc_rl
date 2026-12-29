@@ -19,11 +19,21 @@ def main():
     out = Path(tempfile.mkdtemp(prefix="hse2_",dir=ROOT/"offline_validation"))
     os.environ["STAGE31_OUT"] = str(out)
     print("Offline PTY fixed A",out,flush=True)
-    TrackingPTY().free_running(False, rehearsal=True, velocity80=True, steering=True,
-        ground=True, wide=True, yaw015=True, servo25=True, servo30=True,
-        vmin025=True, vref010=True, full_route=True, vref020=True,
-        mode="fixed", stage31=True, vx030=True, figure_eight=True)
-    check(out/"fixed")
+    try:
+        TrackingPTY().free_running(False, rehearsal=True, velocity80=True, steering=True,
+            ground=True, wide=True, yaw015=True, servo25=True, servo30=True,
+            vmin025=True, vref010=True, full_route=True, vref020=True,
+            mode="fixed", stage31=True, vx030=True, figure_eight=True)
+        check(out/"fixed")
+    except Exception:
+        # Keep the original PTY failure. Recover diagnostics where possible.
+        run = out/"fixed"
+        if (run/"summary.txt").is_file():
+            try:
+                audit(run)
+            except Exception as error:
+                print("Partial PTY audit",error,flush=True)
+        raise
     audit(out/"fixed")
 
 if __name__=="__main__":
