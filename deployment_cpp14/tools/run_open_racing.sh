@@ -143,7 +143,14 @@ echo "Reference speed: 0.2 m/s"
 echo "NMPC constraints: x2"
 echo "Prediction vx upper: $VX_UPPER m/s"
 echo "Measured window guard: 0.24 m/s; raw guard: 0.25 m/s"
-echo "Velocity estimator: Stage36 | State estimator: $STATE_ESTIMATOR"
+HSE2_FLAGS=()
+if [[ "${NMPC_HSE2:-}" == hardware ]]; then
+    [[ "$STATE_ESTIMATOR" == cg && "${START_POSE:-}" == manual ]] || exit 2
+    HSE2_FLAGS+=(--confirm-hse2-hardware)
+    echo "State estimator: HSE2 | Stage36 and CG are independent safety checks"
+else
+    echo "Velocity estimator: Stage36 | State estimator: $STATE_ESTIMATOR"
+fi
 if [[ "$STATE_ESTIMATOR" == ekf-imu ]]; then
     echo "Requires gravity-free m/s² in body axes (+X forward, +Y left), IMU 10 cm back/right."
     read -r -p "Verified these acceleration axes and units? Type YES: " VERIFIED
@@ -173,6 +180,7 @@ RC=0
  --confirm-clear-ground-cutoff-ready \
  --confirm-speed020-preflight \
  "${ADAPTIVE[@]}" \
+ "${HSE2_FLAGS[@]}" \
  "${PREDICTION[@]}" \
  --bench-velocity80 \
  --bench-steering \
@@ -210,3 +218,4 @@ if [ "$PLOT_RC" -ne 0 ]; then
     echo "Controller completed; plot export failed (raw logs archived)."
     exit "$PLOT_RC"
 fi
+
