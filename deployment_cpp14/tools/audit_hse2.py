@@ -1,0 +1,90 @@
+"""Offline only. Match C++ results against the independent tracking_states stream."""
+import csv
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def replay(rows, invalid=False):
+    payload = ''.join(' '.join(map(str, row))+'\n' for row in rows)
+    result = subprocess.run([ROOT/'build/hse2_replay'], input=payload, text=True,
+                            capture_output=True)
+    if invalid:
+        require(result.returncode == 2, 'bad input accepted')
+        return
+    require(result.returncode == 0, result.stderr)
+    out = [list(map(float, line.split())) for line in result.stdout.splitlines()]
+    require(len(out) == len(rows), 'replay length')
+    return out
+
+
+def unit():
+    rows = [[i,1000+40*i,994+40*i,80*max(0,i-15),int(i>15),
+             .167 if i>15 else 0,1,2,3+.004*max(0,i-15),.101 if i>15 else .001]
+            for i in range(61)]
+    # Independent Python HSE2 width=3 reference, radians and metres.
+    target = [.7168543454379737,1.9938885531662274,3.1803499540014273,.0009497010749268065]
+    out = replay(rows)
+    require(all(abs(a-b)<1e-10 for a,b in zip(out[-1],target)), 'golden turn')
+    require(sum(r[5] for r in out)==6 and not any(r[4] for r in out), 'rest/gates')
+    for col,value in [(0,3),(1,1000),(2,1041),(2,990)]:
+        bad = rows[1].copy()
+        bad[col] = value
+        replay([rows[0],bad], invalid=True)
+    spike = rows[1].copy()
+    spike[-1] = 10
+    require(replay([rows[0],spike])[-1][4]==1, 'gyro rejection')
+    print('PASS HSE2 turn, stationary bias, timing, sequence and gyro rejection')
+
+
+def audit(path):
+    def read(name):
+        with (path/name).open() as f:
+            return list(csv.DictReader(f))
+    meta = dict(line.split('=',1) for line in (path/'summary.txt').read_text().splitlines() if '=' in line)
+    old = [r for r in read('tracking_states.csv') if r['accepted']=='1']
+    live = read('hse2.csv')
+    require(len(old)==len(live)==int(meta['hse2_rows']) and len(old)>1, 'sample count')
+    keys = 'packet_seq enc_ms imu_ms reported_ticks reported_pwm physical_vx physical_x physical_y raw_yaw raw_r'.split()
+    out = replay([[r[k] for k in keys] for r in old])
+    errors, times, stamps = [], [], [0]
+    for i,(a,b,c) in enumerate(zip(old,live,out)):
+        require(a['packet_seq']==b['seq'] and a['enc_ms']==b['enc_ms'] and a['imu_ms']==b['imu_ms'], 'packet mismatch')
+        for k,v in zip('x y yaw bias reject rest'.split(),c):
+            err = abs(float(b[k])-v)
+            require(err<1e-8, f"replay mismatch {b['seq']} {k}")
+            errors.append(err)
+        times.append(float(a['host_s']))
+        if i:
+            stamps.append(stamps[-1]+((int(b['enc_ms'])-int(live[i-1]['enc_ms']))%2**32))
+    require(all(y>x for x,y in zip(times,times[1:])), 'host time')
+    mean = sum(times)/len(times)
+    sum_stamps = sum(stamps)/len(stamps)
+    ppm = 1e6*(.001*sum((t-mean)*(s-sum_stamps) for t,s in zip(times,stamps))/
+               sum((t-mean)**2 for t in times)-1)
+    result = {k:v for k,v in meta.items() if k.startswith('hse2_') or k in
+              'reason route_goal_reached tracking_missed_slots stop_ack stationary_confirmed active_invalid_tel ground_rehearsal'.split()}
+    result.update(replay_match=True,max_error=max(errors),reject_rows=sum(r[4]!=0 for r in out),
+                  mcu_vs_host_ppm=round(ppm,2),duration_s=times[-1]-times[0],
+                  max_compute_us=max(float(r['compute_us']) for r in live))
+    report = json.dumps(result,indent=2,allow_nan=False)
+    print(report)
+    (path/'hse2_audit.json').write_text(report+'\n')
+    require(meta['hse2_valid']=='1' and meta['hse2_mode']=='shadow', 'invalid shadow')
+    require(meta['reason']=='completed' and all(meta[k]=='1' for k in
+            ['route_goal_reached','stop_ack','stationary_confirmed']) and
+            meta['tracking_missed_slots']=='0' and meta['active_invalid_tel']=='0','incomplete or faulty run')
+
+
+if __name__=='__main__':
+    unit()
+    for folder in sys.argv[1:]:
+        audit(Path(folder))
