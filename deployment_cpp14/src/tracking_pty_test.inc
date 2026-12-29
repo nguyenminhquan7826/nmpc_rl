@@ -194,22 +194,32 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const char *enable113=std::getenv("NMPC_V113_SHADOW");
   const char *hse_env=std::getenv("NMPC_HSE2");
   const std::string hse_mode=hse_env?hse_env:"off";
-  const bool hse_control=hse_mode=="control";
+  const bool hse_hardware=hse_mode=="hardware";
+  const bool hse_control=hse_mode=="control"||hse_hardware;
+  Hse2ClockCheck hse_clock;
   Hse2 hse;
   bool hse_valid=true;
-  DeferredCsv hse_log;
+  DeferredCsv hse_log, hse_diag;
   bool hse_inside=true;
   double hse_progress=path.start(),hse_cte=0;
   if(hse_env) {
-    ensure(hse_control && o.ground_rehearsal && !o.tracking_ground_test && !bench,
-           "HSE2 feedback restricted to offline PTY. Use V11 capture then offline replay.");
+    ensure(hse2_transport_allowed(hse_mode,o.ground_rehearsal,o.tracking_pty_test,
+               o.tracking_ground_test,o.tracking_raised_bench,o.manual_start,
+               o.confirm_hse2_hardware,o.device=="/dev/ttyACM0"),
+           "HSE2 transport not admitted");
     ensure(!enable113 && !scale112 && !gain && !bias_env && o.estimator=="cg" &&
            full_route && speed020 &&
            o.ground_vx_upper030 && use_v80 && !tag && !hil && !neutral,
-           "HSE2 requires a standalone PTY, cg guard and no legacy filter flags");
+           "HSE2 requires a standalone transport, cg guard and no legacy filter flags");
     hse_log.open(o.output+"/hse2.csv",full_route);
     ensure(bool(hse_log),"Cannot open hse2.csv");
     hse_log<<std::setprecision(17)<<"seq,host_s,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,raw_r,raw_yaw,speed,x,y,yaw,r,vy,v120,v_filter,bias,rest,reject,nis_r,nis_yaw,nis_v,nis_zero,nis_bias,guard_x,guard_y,guard_yaw,compute_us,control\n";
+    hse_diag.open(o.output+"/hse2_diagnostics.csv",full_route);
+    ensure(bool(hse_diag),"Cannot open HSE2 covariance log");
+    hse_diag<<std::setprecision(17)<<"seq";
+    for(auto c:{"r","yaw","v","zero","bias"})hse_diag<<",innovation_"<<c<<",variance_"<<c;
+    for(int i=0;i<6;++i)for(int j=i;j<6;++j)hse_diag<<",P"<<i<<j;
+    hse_diag<<'\n';
     std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed HSE2\n";
   }
   HeadingTrial heading113;
@@ -766,7 +776,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<hse.filtered_v<<','<<hse.bias<<','<<hse.rest<<','<<hse.rejected;
         for(double val:hse.nis)hse_log<<','<<val;
         hse_log<<','<<old.x<<','<<old.y<<','<<old.yaw<<','<<us<<','<<hse_control<<'\n';
-        if(!hse_log){hse_valid=false;fail("hse2_log_io");return;}
+        hse_diag<<t.sequence;
+        for(int i=0;i<5;++i)hse_diag<<','<<hse.innovation[i]<<','<<hse.variance[i];
+        for(int i=0;i<6;++i)for(int j=i;j<6;++j)hse_diag<<','<<hse.covariance()[i][j];
+        hse_diag<<'\n';
+        if(!hse_log||!hse_diag){hse_valid=false;fail("hse2_log_io");return;}
       }
     if(!hse_control)pt.filter=now();
     if(gain && accepted_sample && (!tag || tag_applied)) {
@@ -993,6 +1007,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         fail("pty_arm_pose");return;
       }
       if ((tag && !tag_applied) || !observer.ready() || !trial.ready()) return;
+      if(hse_hardware && !hse_clock.ready){
+        if(!hse_clock.add(t.enc_ms,received)){fail("hse2_prearm_clock");return;}
+        if(!hse_clock.ready)return;
+        events<<now()<<",hse2_clock_screen,0,"<<hse_clock.ppm<<'\n';events.flush();
+        std::cerr<<"HSE2 live clock screen "<<hse_clock.ppm<<" ppm | keep stationary.\n";
+      }
+      if(hse_hardware && (!hse.rest || hse.rejected))return;
       if (sync_guard && neutral_ready_samples<3) {
         ++neutral_ready_samples;
         if (neutral_ready_samples<3) return;
@@ -1386,7 +1407,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   session.cancel();
   bool csv_ok=true;
-  for(auto f:{&states,&controls,&transitions,&velocity_log,&diag,&hse_log})
+  for(auto f:{&states,&controls,&transitions,&velocity_log,&diag,&hse_log,&hse_diag})
     if(!f->finish())csv_ok=false;
   if(full_route){
     timing_ok=write_packet_times(o.output+"/packet_times.csv",timing)&&timing_ok;
@@ -1441,7 +1462,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       hse_log.flush();
       summary<<"hse2_mode="<<hse_mode<<"\nhse2_valid="<<(hse.rows&&hse_valid&&bool(hse_log))
              <<"\nhse2_rows="<<hse.rows<<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
-             <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=HSE2\n";
+             <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=HSE2\n"
+             <<"hse2_hardware="<<hse_hardware<<"\nhse2_clock_screen="<<hse_clock.ready
+             <<"\nhse2_clock_samples="<<hse_clock.samples<<"\nhse2_clock_ppm="<<hse_clock.ppm<<"\n";
     }
   if(enable113) {
     out113.flush();
