@@ -2,15 +2,17 @@
 # Offline only. Optional PTY uses the original V11.3 timing test, fixed A.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-unset HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
+unset NMPC_V111_SCALE NMPC_V112_SHADOW NMPC_V113_SHADOW HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 rm -f build/hse2_pty.sha256
 bash tools/check_v112.sh
 python3 tools/restore_v11.py --check
 g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/hse2_replay.cpp -o build/hse2_replay
 python3 tools/audit_hse2.py
+python3 tools/single_hse2.py
 if [[ ${1:-} == --pty ]]; then
-  NMPC_HSE2=shadow python3 tools/pty_hse2.py
+  python3 tools/pty_hse2.py
+  python3 tools/pty_hse2.py --capture
   sha256sum build/hardware_runner build/hse2_replay > build/hse2_pty.sha256
-  echo "HSE2 shadow fixed A PTY PASS"
+  echo "HSE2 isolated + V11 capture fixed A PTY PASS"
 fi
