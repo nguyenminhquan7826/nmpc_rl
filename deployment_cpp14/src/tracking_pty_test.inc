@@ -1097,7 +1097,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (selected==TrackingSlots::Sample::Early) ++intermediate_samples;
       }
       const auto before_servo_waits=flow.startup_servo_waits();
-      if(full_route && slots.active() && slots.expired(now())){
+      if(full_route && processing_overdue(phase_before,slots,now())){
         ++missed_slots;fail("tracking_processing_deadline");return;
       }
       // ACK and TEL may share one read. The lifecycle uses processing
