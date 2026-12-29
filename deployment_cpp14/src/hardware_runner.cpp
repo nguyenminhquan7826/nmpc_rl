@@ -1,5 +1,6 @@
 #include "hardware_session.hpp"
 #include "hse2.hpp"
+#include "hse2_hardware.hpp"
 #include "hse_timing.hpp"
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"
@@ -164,7 +165,7 @@ struct Options {
   std::string tag_ip, tag_settings;
   bool manual_start=false;
   double dx_cm=0, dy_cm=0, dyaw_deg=0;
-  bool confirm_body_accel=false;
+  bool confirm_body_accel=false, confirm_hse2_hardware=false;
   std::string model, settings, reference, output, device, input, mode = "fixed";
   bool drive = false, keyboard = false, x = false, y = false, yaw = false;
   bool tracking_pty_test = false, tracking_neutral_preflight = false;
@@ -188,6 +189,9 @@ Options options(int argc, char **argv) {
   Options o;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
+    if (a == "--confirm-hse2-hardware") {
+      o.confirm_hse2_hardware=true;continue;
+    }
     if (a == "--confirm-adaptive-ground") {
       o.confirm_adaptive_ground=true;continue;
     }
@@ -625,9 +629,19 @@ int main(int argc, char **argv) {
       config["du_upper"][1] =  0.12;
     }
     // A transferred Actor uses the same observation scale as in training.
-    if (std::getenv("NMPC_HSE2")) {
-      ensure(o.ground_rehearsal && o.tracking_pty_test && o.estimator=="cg",
-             "Single HSE2 is PTY only");
+    const char *hse_mode=std::getenv("NMPC_HSE2");
+    ensure(!o.confirm_hse2_hardware || (hse_mode && std::string(hse_mode)=="hardware"),
+           "HSE2 hardware confirmation requires NMPC_HSE2=hardware");
+    if (hse_mode) {
+      ensure(hse2_transport_allowed(hse_mode,o.ground_rehearsal,o.tracking_pty_test,
+               o.tracking_ground_test,o.tracking_raised_bench,o.manual_start,
+               o.confirm_hse2_hardware,o.device=="/dev/ttyACM0") &&
+             o.estimator=="cg" && (o.ground_figure_eight||o.ground_compact_route) &&
+             o.tag_ip.empty() && !o.tracking_neutral_preflight &&
+             !std::getenv("NMPC_V111_SCALE") && !std::getenv("NMPC_V111_BIAS") &&
+             !std::getenv("NMPC_V112_SHADOW") && !std::getenv("NMPC_V113_SHADOW") &&
+             !std::getenv("NMPC_V114E") && !std::getenv("NMPC_V113_YAW_TEST"),
+             "HSE2 requires isolated A-D PTY or explicitly confirmed physical ground transport");
       verify_v11(model,o.mode);
     }
     if (std::getenv("NMPC_V111_SCALE")) {
