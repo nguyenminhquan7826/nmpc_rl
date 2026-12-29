@@ -192,6 +192,25 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   // V11.3 is observational only. Start from the same raw pose, never the
   // corrected V11.1 measurement or V11.2 output.
   const char *enable113=std::getenv("NMPC_V113_SHADOW");
+  const char *hse_env=std::getenv("NMPC_HSE2");
+  const std::string hse_mode=hse_env?hse_env:"off";
+  const bool hse_control=hse_mode=="control";
+  Hse2 hse;
+  bool hse_valid=true;
+  std::ofstream hse_log;
+  bool hse_inside=true;
+  double hse_progress=path.start(),hse_cte=0;
+  if(hse_env) {
+    ensure(!hse_control || (o.ground_rehearsal && !o.tracking_ground_test && !bench),
+           "HSE2 feedback restricted to offline PTY. Use shadow on hardware.");
+    ensure((hse_control||hse_mode=="shadow") && enable113 && full_route && speed020 &&
+           o.ground_vx_upper030 && use_v80 && !tag && !hil && !neutral,
+           "HSE2 requires shadow or control, manual V11.3, full route vx030");
+    hse_log.open(o.output+"/hse2.csv");
+    ensure(bool(hse_log),"Cannot open hse2.csv");
+    hse_log<<std::setprecision(17)<<"seq,host_s,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,raw_r,raw_yaw,speed,x,y,yaw,r,vy,v120,v_filter,bias,rest,reject,nis_r,nis_yaw,nis_v,nis_zero,nis_bias,old_x,old_y,old_yaw,compute_us,control\n";
+    std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed Stage36\n";
+  }
   HeadingTrial heading113;
   std::unique_ptr<Shadow112> shadow113;
   std::ofstream out113;
@@ -707,6 +726,23 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       fail("ground_estimator_invalid");return;
     }
     if(gain && accepted_sample && (!tag || tag_applied)) {
+      if(hse_env && hse_valid) {
+        const auto start=now();
+        hse_valid=hse.update(t,raw_pose);
+        const double us=(now()-start)*1e6;
+        if(!hse_valid){ fail("hse2_bad_sample");return; }
+        const auto &v=hse.pose;
+        const auto &old=observer.pose();
+        hse_log<<t.sequence<<','<<start<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
+          <<','<<t.enc_sequence<<','<<t.imu_sequence<<','<<t.read_start_ms<<','<<t.read_end_ms
+          <<','<<t.total_ticks<<','<<t.pwm<<','<<t.servo_deg<<','<<t.flags<<','<<t.calibration
+          <<','<<t.gyro_dps<<','<<t.yaw_deg<<','<<raw_pose.r<<','<<raw_pose.yaw<<','<<t.speed
+          <<','<<v.x<<','<<v.y<<','<<v.yaw<<','<<v.r<<','<<v.vy<<','<<hse.speed
+          <<','<<hse.filtered_v<<','<<hse.bias<<','<<hse.rest<<','<<hse.rejected;
+        for(double val:hse.nis)hse_log<<','<<val;
+        hse_log<<','<<old.x<<','<<old.y<<','<<old.yaw<<','<<us<<','<<hse_control<<'\n';
+        if(!hse_log){hse_valid=false;fail("hse2_log_io");return;}
+      }
       if(shadow113 && valid113) {
         try {
           const double stamp=now();
@@ -868,6 +904,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
                <<"\ncorridor_gyro_dps="<<t.gyro_dps<<'\n';
         events.flush();return;
       }
+      if(hse_env && hse_inside){
+        CorridorEvidence evidence;
+        hse_inside=ground_reference_pose_ok(guard_path,hse.pose,hse_progress,hse_cte,&evidence);
+        if(!hse_inside){
+          if(hse_control)fail("hse2_odometry_envelope");
+          summary<<"hse2_first_exit_seq="<<t.sequence<<"\nhse2_first_exit_reason="<<evidence.reason
+                 <<"\nhse2_exit_distance_m="<<evidence.distance<<"\nhse2_exit_yaw_rad="<<evidence.yaw_error<<"\n";
+          if(hse_control)return;
+        }
+      }
       full_peak_cte=std::max(full_peak_cte,full_cte);
     }
     if(ground&&!full_route&&(!(arc_corridor?ground_arc_pose_ok(pose,initial[4],initial[5],initial[2],arc_radius,route_travel_limit):
@@ -941,7 +987,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     } else if (wire==WirePhase::PostArm && after(t)) {
       if (neutral_only_test) {
         slots.begin(t,now());selected_arrival=now();
-      } else if (!flow.begin_after_arm(t,pose,now(),model_vx)) {
+      } else if (!flow.begin_after_arm(t,hse_control?hse.pose:pose,now(),model_vx)) {
         fail(flow.reason().empty()?"pty_start_rejected":flow.reason());return;
       }
       if (hil) {
@@ -985,7 +1031,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       const auto phase_before=flow.phase();
       const auto arrival=now();
       Telemetry feedback_sample=t;
-      Pose feedback_pose=pose;
+      Pose feedback_pose=hse_control?hse.pose:pose;
       if (hil) {
         // Keep physical timestamps and health. Synthetic state is isolated
         // from odometry and actual output checks above. Do not treat an
@@ -1193,6 +1239,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           route_goal_reached=(session.reached()||flow.proposal().reached)&&
              full_progress>=path.end()-.03-1e-8&&full_cte<=.02&&
              std::hypot(p.x-goal[4],p.y-goal[5])<=.05;
+          if(hse_control) route_goal_reached=route_goal_reached &&
+            hse_progress>=path.end()-.03-1e-8 && hse_cte<=.02 &&
+            std::hypot(hse.pose.x-goal[4],hse.pose.y-goal[5])<=.05;
           if(!route_goal_reached){fail("full_route_goal_not_verified");continue;}
           events<<now()<<",full_route_goal,"<<flow.transitions()<<','<<full_progress<<'\n';events.flush();
         }
@@ -1334,6 +1383,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   if(enable113) {
     out113.flush();
+    if(hse_env){
+      hse_log.flush();
+      summary<<"hse2_mode="<<hse_mode<<"\nhse2_valid="<<(hse.rows&&hse_valid&&bool(hse_log))
+             <<"\nhse2_rows="<<hse.rows<<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
+             <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=Stage36\n";
+    }
     summary<<"shadow113_valid="<<(rows113 && valid113 && bool(out113))
            <<"\nshadow113_rows="<<rows113<<"\nshadow113_heading_scale=1.013\nshadow113_encoder_scale=0.973"
            <<"\nshadow113_lf_m=0.14\nshadow113_lr_m=0.11\nshadow113_adaptive=0\nshadow113_control=0\n";
