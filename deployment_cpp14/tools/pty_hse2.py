@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 from audit_hse2 import audit
+from hse2_timing import analyze
 
 def main():
     os.chdir(ROOT)
@@ -32,12 +33,18 @@ def main():
     except Exception:
         # Keep the original PTY failure. Recover diagnostics where possible.
         run = out/"fixed"
+        if (run/"packet_times.csv").is_file():
+            try:
+                analyze(run)
+            except Exception as error:
+                print("Timing audit failed",error,flush=True)
         if not capture and (run/"summary.txt").is_file():
             try:
                 audit(run)
             except Exception as error:
                 print("Partial PTY audit",error,flush=True)
         raise
+    analyze(out/"fixed")
     if capture:
         run=out/"fixed"
         if any((run/f).exists() for f in ('hse2.csv','shadow112.csv','shadow113.csv')):
