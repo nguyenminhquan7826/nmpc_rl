@@ -201,15 +201,16 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   bool hse_inside=true;
   double hse_progress=path.start(),hse_cte=0;
   if(hse_env) {
-    ensure(!hse_control || (o.ground_rehearsal && !o.tracking_ground_test && !bench),
-           "HSE2 feedback restricted to offline PTY. Use shadow on hardware.");
-    ensure((hse_control||hse_mode=="shadow") && enable113 && full_route && speed020 &&
+    ensure(hse_control && o.ground_rehearsal && !o.tracking_ground_test && !bench,
+           "HSE2 feedback restricted to offline PTY. Use V11 capture then offline replay.");
+    ensure(!enable113 && !scale112 && !gain && !bias_env && o.estimator=="cg" &&
+           full_route && speed020 &&
            o.ground_vx_upper030 && use_v80 && !tag && !hil && !neutral,
-           "HSE2 requires shadow or control, manual V11.3, full route vx030");
+           "HSE2 requires a standalone PTY, cg guard and no legacy filter flags");
     hse_log.open(o.output+"/hse2.csv");
     ensure(bool(hse_log),"Cannot open hse2.csv");
-    hse_log<<std::setprecision(17)<<"seq,host_s,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,raw_r,raw_yaw,speed,x,y,yaw,r,vy,v120,v_filter,bias,rest,reject,nis_r,nis_yaw,nis_v,nis_zero,nis_bias,old_x,old_y,old_yaw,compute_us,control\n";
-    std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed Stage36\n";
+    hse_log<<std::setprecision(17)<<"seq,host_s,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,raw_r,raw_yaw,speed,x,y,yaw,r,vy,v120,v_filter,bias,rest,reject,nis_r,nis_yaw,nis_v,nis_zero,nis_bias,guard_x,guard_y,guard_yaw,compute_us,control\n";
+    std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed HSE2\n";
   }
   HeadingTrial heading113;
   std::unique_ptr<Shadow112> shadow113;
@@ -338,9 +339,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const auto vehicle=field(config,"model",9);
   if(enable113) shadow113.reset(new Shadow112(vehicle,integer(config,"servo_sign",-1,1),"0.973",false));
   if(scale112) shadow112.reset(new Shadow112(vehicle,integer(config,"servo_sign",-1,1),scale112,true));
-  GroundEstimator observer(o.estimator,vehicle,integer(config,"servo_sign",-1,1));
+  auto guard_vehicle=vehicle;
+  if(hse_control){
+    guard_vehicle[5]=HseCalibration::lever;
+    trial.scale=HseCalibration::heading;
+  }
+  GroundEstimator observer(o.estimator,guard_vehicle,integer(config,"servo_sign",-1,1));
   auto guard_path=path;
-  if (o.estimator!="legacy") guard_path.use_cg_heading(vehicle[5]);
+  if (o.estimator!="legacy") guard_path.use_cg_heading(guard_vehicle[5]);
   double cg_progress=path.start(), cg_cte=0;
   auto origin=Clock::now();
   auto now=[&](){return seconds(origin);};
@@ -717,6 +723,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     }
     const auto &raw_pose=odom.pose();
     Pose measurement=raw_pose;
+    if(hse_control && accepted_sample){
+      // Separate algebraic corridor check only. HSE2 consumes unmodified raw_pose.
+      Pose guard_input=raw_pose;
+      guard_input.travel*=HseCalibration::encoder;
+      measurement=trial.update(t,guard_input,wire==WirePhase::WaitHealthy);
+    }
     if (gain && accepted_sample && (!tag || tag_applied)) {
       observer.joseph=true;
       try {measurement=trial.update(t,raw_pose,wire==WirePhase::WaitHealthy);}
@@ -725,8 +737,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (accepted_sample && !observer.update(t,measurement,wire==WirePhase::WaitHealthy)) {
       fail("ground_estimator_invalid");return;
     }
-    if(gain && accepted_sample && (!tag || tag_applied)) {
-      if(hse_env && hse_valid) {
+    if(hse_control && accepted_sample && hse_valid) {
         const auto start=now();
         hse_valid=hse.update(t,raw_pose);
         const double us=(now()-start)*1e6;
@@ -743,6 +754,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         hse_log<<','<<old.x<<','<<old.y<<','<<old.yaw<<','<<us<<','<<hse_control<<'\n';
         if(!hse_log){hse_valid=false;fail("hse2_log_io");return;}
       }
+    if(gain && accepted_sample && (!tag || tag_applied)) {
       if(shadow113 && valid113) {
         try {
           const double stamp=now();
@@ -794,7 +806,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       diag<<'\n';
       if(!diag){fail("ekf_log_error");return;}
     }
-    const auto &observed=observer.pose();
+    const auto &observed=hse_control?hse.pose:observer.pose();
     // Start replay at the actual tag baseline. Pre-lock TEL stays in rx.log.
     if (!tag || tag_applied) states<<now()<<','<<source<<','<<t.sequence<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<accepted_sample<<','<<status<<','<<observed.x<<','<<observed.y
@@ -879,6 +891,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         neutral_ready_samples=0;operator_start=false;
       }
     }
+    // v40/v80 remain raw safety checks. Never feed them to HSE2 or mix into NMPC.
+    if(hse_control)model_vx=hse.filtered_v;
     last_sample=now();
     const auto &pose=observer.pose();
     if(full_route) {
@@ -1381,20 +1395,20 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     summary<<"shadow112_valid="<<(valid112 && bool(out112))<<"\nshadow112_scale="<<scale112
            <<"\nshadow112_lr_m=0.11\nshadow112_lf_m=0.14\nshadow112_imu_x_m=-0.05\nshadow112_imu_y_m=-0.05\n";
   }
-  if(enable113) {
-    out113.flush();
-    if(hse_env){
+  if(hse_env){
       hse_log.flush();
       summary<<"hse2_mode="<<hse_mode<<"\nhse2_valid="<<(hse.rows&&hse_valid&&bool(hse_log))
              <<"\nhse2_rows="<<hse.rows<<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
-             <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=Stage36\n";
+             <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=HSE2\n";
     }
+  if(enable113) {
+    out113.flush();
     summary<<"shadow113_valid="<<(rows113 && valid113 && bool(out113))
            <<"\nshadow113_rows="<<rows113<<"\nshadow113_heading_scale=1.013\nshadow113_encoder_scale=0.973"
            <<"\nshadow113_lf_m=0.14\nshadow113_lr_m=0.11\nshadow113_adaptive=0\nshadow113_control=0\n";
   }
-  summary<<"state_estimator="<<o.estimator
-         <<"\nrear_to_cg_m="<<vehicle[5]
+  summary<<"state_estimator="<<(hse_control?"hse2":o.estimator.c_str())
+         <<"\nrear_to_cg_m="<<guard_vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x
          <<"\nimu_offset_y_m="<<GroundEstimator::imu_y
          <<"\naccel_updates="<<observer.accel_updates()
@@ -1449,8 +1463,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_route_length_m="<<((short_route||full_route)?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
-         <<"\nfinal_odom_x_m="<<observer.pose().x
-         <<"\nfinal_odom_y_m="<<observer.pose().y
+         <<"\nfinal_odom_x_m="<<(hse_control?hse.pose:observer.pose()).x
+         <<"\nfinal_odom_y_m="<<(hse_control?hse.pose:observer.pose()).y
          <<"\nfinal_odom_travel_m="<<odom.pose().travel
          <<"\nground_test="<<o.tracking_ground_test
          <<"\nground_rehearsal="<<o.ground_rehearsal
