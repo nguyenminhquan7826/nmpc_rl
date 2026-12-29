@@ -12,6 +12,9 @@ g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse_timing.cpp -o build/te
 build/test_hse_timing "$(mktemp build/hse_log_XXXXXXXX)"
 g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse2_hardware.cpp -o build/test_hse2_hardware
 build/test_hse2_hardware
+g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse2_goal.cpp -o build/test_hse2_goal
+build/test_hse2_goal
+python3 tests/test_campaign_v1154.py
 python3 tools/audit_hse2.py
 python3 tools/single_hse2.py
 if [[ ${1:-} == --pty ]]; then

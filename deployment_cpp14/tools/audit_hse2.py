@@ -78,7 +78,7 @@ def audit(path, hardware=False):
     sum_stamps = sum(stamps)/len(stamps)
     ppm = 1e6*(.001*sum((t-mean)*(s-sum_stamps) for t,s in zip(times,stamps))/
                sum((t-mean)**2 for t in times)-1)
-    result = {k:v for k,v in meta.items() if k.startswith('hse2_') or k in
+    result = {k:v for k,v in meta.items() if k.startswith(('hse2_', 'goal_')) or k in
               'reason route_goal_reached tracking_missed_slots stop_ack stationary_confirmed active_invalid_tel ground_rehearsal'.split()}
     diag=read('hse2_diagnostics.csv')
     require(len(diag)==len(live), 'diagnostic sample count')
@@ -122,6 +122,12 @@ def audit(path, hardware=False):
     else:
         require(meta['hse2_mode']=='control' and meta['ground_rehearsal']=='1', 'invalid HSE2 PTY')
     require(not any((path/f).exists() for f in ('shadow112.csv','shadow113.csv','ekf_diagnostics.csv')), 'legacy outputs detected')
+    # V11.5.4 logs exact terminal snapshot. Old V11.5.3 archives remain readable.
+    if 'goal_checked' in meta:
+        verified = (meta['goal_checked']=='1' and meta['goal_controller_reached']=='1'
+                    and meta['goal_requires_hse']=='1' and all(meta[f'goal_{source}_{metric}_ok']=='1'
+                        for source in ('guard','hse') for metric in ('progress','cte','distance')))
+        require((meta['route_goal_reached']=='1') == verified, 'terminal evidence mismatch')
     require(control and meta['reason']=='completed' and all(meta[k]=='1' for k in
             ['route_goal_reached','stop_ack','stationary_confirmed']) and
             meta['tracking_missed_slots']=='0' and meta['active_invalid_tel']=='0','incomplete or faulty run')

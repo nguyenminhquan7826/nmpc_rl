@@ -1,6 +1,7 @@
 #include "hardware_session.hpp"
 #include "hse2.hpp"
 #include "hse2_hardware.hpp"
+#include "hse2_goal.hpp"
 #include "hse_timing.hpp"
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"

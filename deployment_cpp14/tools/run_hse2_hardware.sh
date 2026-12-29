@@ -22,7 +22,7 @@ echo "HSE2 controls the real car; record AprilTag independently. Existing limits
 read -r -p "HSE firmware confirmed and vehicle stationary? Type HSE: " confirmed
 [[ "$confirmed" == HSE ]] || exit 2
 export NMPC_HSE2=hardware
-out="hardware_runs/V1153_HSE2_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
+out="hardware_runs/V1154_HSE2_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
 model="models/V11_${mode}.model"
 test ! -e "$out"
 echo "Run ID: $out"

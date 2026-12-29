@@ -423,6 +423,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   std::string reason="completed", buffer;
   bool route_goal_reached=false;
+  FullGoalEvidence goal_check;
   double full_progress=path.start(),full_cte=0,full_peak_cte=0;
   bool overflow=false;
   // Bounded, preallocated timing trace for the long-route experiment.
@@ -1295,12 +1296,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if(full_route) {
           const auto &p=observer.pose();
           const auto &goal=path.rows().back().state;
-          route_goal_reached=(session.reached()||flow.proposal().reached)&&
-             full_progress>=path.end()-.03-1e-8&&full_cte<=.02&&
-             std::hypot(p.x-goal[4],p.y-goal[5])<=.05;
-          if(hse_control) route_goal_reached=route_goal_reached &&
-            hse_progress>=path.end()-.03-1e-8 && hse_cte<=.02 &&
-            std::hypot(hse.pose.x-goal[4],hse.pose.y-goal[5])<=.05;
+          goal_check.checked=true;
+          goal_check.controller_reached=session.reached()||flow.proposal().reached;
+          goal_check.require_hse=hse_control;
+          goal_check.guard=goal_evidence(path.end(),full_progress,full_cte,
+                                        std::hypot(p.x-goal[4],p.y-goal[5]));
+          if(hse_control) goal_check.hse=goal_evidence(path.end(),hse_progress,hse_cte,
+                                        std::hypot(hse.pose.x-goal[4],hse.pose.y-goal[5]));
+          route_goal_reached=goal_check.verified();
           if(!route_goal_reached){fail("full_route_goal_not_verified");continue;}
           events<<now()<<",full_route_goal,"<<flow.transitions()<<','<<full_progress<<'\n';events.flush();
         }
@@ -1528,6 +1531,21 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\nground_route_length_m="<<((short_route||full_route)?route_length:0)
          <<"\nground_active_limit_s="<<active_limit
          <<"\nroute_goal_reached="<<route_goal_reached
+         <<"\ngoal_checked="<<goal_check.checked
+         <<"\ngoal_controller_reached="<<goal_check.controller_reached
+         <<"\ngoal_requires_hse="<<goal_check.require_hse
+         <<"\ngoal_guard_progress_m="<<goal_check.guard.progress
+         <<"\ngoal_guard_cte_m="<<goal_check.guard.cte
+         <<"\ngoal_guard_distance_m="<<goal_check.guard.distance
+         <<"\ngoal_guard_progress_ok="<<goal_check.guard.progress_ok
+         <<"\ngoal_guard_cte_ok="<<goal_check.guard.cte_ok
+         <<"\ngoal_guard_distance_ok="<<goal_check.guard.distance_ok
+         <<"\ngoal_hse_progress_m="<<goal_check.hse.progress
+         <<"\ngoal_hse_cte_m="<<goal_check.hse.cte
+         <<"\ngoal_hse_distance_m="<<goal_check.hse.distance
+         <<"\ngoal_hse_progress_ok="<<goal_check.hse.progress_ok
+         <<"\ngoal_hse_cte_ok="<<goal_check.hse.cte_ok
+         <<"\ngoal_hse_distance_ok="<<goal_check.hse.distance_ok
          <<"\nfinal_odom_x_m="<<(hse_control?hse.pose:observer.pose()).x
          <<"\nfinal_odom_y_m="<<(hse_control?hse.pose:observer.pose()).y
          <<"\nfinal_odom_travel_m="<<odom.pose().travel
