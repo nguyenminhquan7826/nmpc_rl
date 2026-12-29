@@ -345,6 +345,7 @@ class TrackingPTY(unittest.TestCase):
    low_fault=low_ticks is not None and low_ticks*math.pi*.065*(13/38)/(11*4*19)/.01<(.025 if vmin025 else .05)
    speed_sent=0
    speed_fault=speed_spikes>1 or (speed_spikes>0 and spike_ticks>=16)
+   sent_tel=[]
    start=time.monotonic();next_tel=None
    try:
     while proc.poll() is None and time.monotonic()-start<(130 if vref020 else 220 if full_route else 20 if straight_1m else 15 if slow else 10):
@@ -439,8 +440,10 @@ class TrackingPTY(unittest.TestCase):
         previous_s=s
       if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
        gyro=yaw_spike;yaw_sent+=1
+      before_write=time.monotonic()
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
        f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
+      if stage31:sent_tel.append((seq,next_tel-period,before_write,time.monotonic()))
     out,err=proc.communicate(timeout=2)
     summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
     self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault or low_fault else 0,out+err+str(summary))
@@ -656,6 +659,8 @@ class TrackingPTY(unittest.TestCase):
      import shutil
      dst=Path(os.environ['STAGE31_OUT'])/(compact_route or '')/mode
      shutil.copytree(p/'out',dst)
+     with (dst/'pty_sender.csv').open('w',newline='') as f:
+      writer=csv.writer(f);writer.writerow(['seq','due','before','after']);writer.writerows(sent_tel)
      print('SAVED:',dst,flush=True)
     os.close(master);os.close(slave)
     if keys:
