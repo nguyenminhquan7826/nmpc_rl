@@ -3,16 +3,20 @@ import os
 import sys
 import tempfile
 from pathlib import Path
-from check_v113 import ROOT, check
+ROOT=Path(__file__).resolve().parents[1]
 from audit_hse2 import audit
 
 def main():
     os.chdir(ROOT)
-    os.environ.pop("NMPC_V111_BIAS", None)
+    for name in ("NMPC_V111_BIAS","NMPC_V111_SCALE","NMPC_V112_SHADOW","NMPC_V113_SHADOW"):
+        os.environ.pop(name,None)
     os.environ.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", NMPC_PROFILE="V11",
-                      STATE_ESTIMATOR="ekf", NMPC_V111_SCALE="1.014", NMPC_HSE2="shadow",
-                      NMPC_V112_SHADOW="0.967", NMPC_V113_SHADOW="1",
+                      STATE_ESTIMATOR="cg", NMPC_HSE2="control",
                       HARDWARE_RUNNER=str(ROOT/"build/hardware_runner"))
+    capture=sys.argv[1:]==["--capture"]
+    if capture:
+        os.environ.pop("NMPC_HSE2")
+        os.environ.update(STATE_ESTIMATOR="ekf",NMPC_V111_SCALE="1.014")
     sys.path.insert(0, str(ROOT/"tests"))
     from test_tracking_pty import TrackingPTY
     (ROOT/"offline_validation").mkdir(exist_ok=True)
@@ -24,17 +28,24 @@ def main():
             ground=True, wide=True, yaw015=True, servo25=True, servo30=True,
             vmin025=True, vref010=True, full_route=True, vref020=True,
             mode="fixed", stage31=True, vx030=True, figure_eight=True)
-        check(out/"fixed")
+
     except Exception:
         # Keep the original PTY failure. Recover diagnostics where possible.
         run = out/"fixed"
-        if (run/"summary.txt").is_file():
+        if not capture and (run/"summary.txt").is_file():
             try:
                 audit(run)
             except Exception as error:
                 print("Partial PTY audit",error,flush=True)
         raise
-    audit(out/"fixed")
+    if capture:
+        run=out/"fixed"
+        if any((run/f).exists() for f in ('hse2.csv','shadow112.csv','shadow113.csv')):
+            raise RuntimeError("concurrent filter")
+        from single_hse2 import process
+        process(run)
+    else:
+        audit(out/"fixed")
 
 if __name__=="__main__":
     main()
