@@ -1,0 +1,108 @@
+#pragma once
+#include "telemetry.hpp"
+#include <array>
+#include <cmath>
+#include <algorithm>
+
+namespace deployment {
+// Planar rear axle EKF, outputs translated to the CG. No Tag feedback.
+class Hse2 {
+  using V=std::array<double,6>;
+  using M=std::array<V,6>;
+  V x{}; // Xr,Yr,yaw,v,r,bias
+  M P{};
+  Telemetry last{};
+  double origin=0;
+  bool active=false;
+  unsigned quiet=0;
+  std::array<int32_t,4> ticks{};
+  std::array<uint32_t,4> times{};
+  static M identity() {
+    M a{}; for(int i=0;i<6;i++) a[i][i]=1;
+    return a;
+  }
+  void transform(const M& a) {
+    M b{},c{};
+    for(int i=0;i<6;i++)for(int j=0;j<6;j++)for(int k=0;k<6;k++)
+      b[i][j]+=a[i][k]*P[k][j];
+    for(int i=0;i<6;i++)for(int j=0;j<=i;j++){
+      for(int k=0;k<6;k++) c[i][j]+=b[i][k]*a[j][k];
+      c[j][i]=c[i][j];
+    }
+    P=c;
+  }
+  void predict(double dt) {
+    const double h=x[2]+.5*dt*x[4], dx=dt*std::cos(h),dy=dt*std::sin(h);
+    M f=identity();
+    f[0][2]=-dy*x[3]; f[1][2]=dx*x[3];
+    f[0][3]=dx; f[1][3]=dy; f[2][4]=dt;
+    for(int i=0;i<2;i++) f[i][4]=.5*dt*f[i][2];
+    x[0]+=dx*x[3]; x[1]+=dy*x[3]; x[2]+=dt*x[4];
+    transform(f);
+    M g=identity(); g[0][3]=dx/2;g[1][3]=dy/2;g[2][4]=dt/2;
+    const V sd{{0,0,0,.12,.16,.00005}};
+    for(int i=0;i<6;i++)for(int j=0;j<6;j++)for(int k=3;k<6;k++)
+      P[i][j]+=dt*g[i][k]*sd[k]*sd[k]*g[j][k];
+  }
+  void observe(int channel,int index,double value,double sd,bool gyro=false) {
+    V h{},ph{};h[index]=1;if(gyro)h[5]=1;
+    double nu=value,S=sd*sd;
+    for(int i=0;i<6;i++){
+      nu-=h[i]*x[i];
+      for(int j=0;j<6;j++)ph[i]+=P[i][j]*h[j];
+      S+=h[i]*ph[i];
+    }
+    if(index==2)nu=std::remainder(nu,2*pi);
+    nis[channel]=nu*nu/S;
+    if(nis[channel]>(index==3?100.:25.)){rejected|=1u<<channel;return;}
+    M a=identity();
+    for(int i=0;i<6;i++){
+      x[i]+=ph[i]*nu/S;
+      for(int j=0;j<6;j++) a[i][j]-=ph[i]*h[j]/S;
+    }
+    transform(a);
+    for(int i=0;i<6;i++)for(int j=0;j<6;j++) P[i][j]+=ph[i]*ph[j]*sd*sd/(S*S);
+  }
+public:
+  unsigned rows=0, rejected=0, zero_rows=0;
+  bool rest=false;
+  double speed=0,bias=0,filtered_v=0;
+  std::array<double,5> nis{};
+  Pose pose{};
+  bool update(const Telemetry& t,const Pose& raw){
+    if(!std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed))return false;
+    nis.fill(-1);rejected=0;
+    if(!rows){
+      origin=raw.yaw;
+      x={{raw.x-.11*std::cos(origin),raw.y-.11*std::sin(origin),origin,0,0,0}};
+      V sd{{.005,.005,.008,.01,.01,.003}};
+      for(int i=0;i<6;i++)P[i][i]=sd[i]*sd[i];
+      active=t.pwm!=0;
+    } else {
+      uint32_t dt=t.enc_ms-last.enc_ms, ti=t.imu_ms-last.enc_ms;
+      if(dt==0||dt>200||ti>dt||t.imu_ms-last.imu_ms==0||
+         t.imu_ms-last.imu_ms>200||t.sequence-last.sequence!=1)return false;
+      active=active||t.pwm!=0;
+      quiet=(!active&&t.total_ticks==last.total_ticks&&std::abs(t.speed)<1e-6&&std::abs(raw.r)<.03)?quiet+1:0;
+      rest=quiet>=10;
+      predict(.001*ti);
+      if(rest){
+        observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
+      }else observe(0,4,raw.r,.012,true);
+      if(rows%5==0)observe(1,2,origin+1.014*(raw.yaw-origin),.020);
+      predict(.001*(dt-ti));
+      const unsigned i=(rows-std::min(rows,3u))%4;
+      const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
+      const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
+      speed=dn*8.356351650350589e-5*.973/(.001*(t.enc_ms-times[i]));
+      observe(2,3,speed,rest?.001:.006);
+    }
+    ticks[rows%4]=t.total_ticks;times[rows%4]=t.enc_ms;
+    last=t;++rows;
+    for(int i=0;i<6;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0)return false;
+    pose=raw;pose.travel*=.973;pose.x=x[0]+.11*std::cos(x[2]);pose.y=x[1]+.11*std::sin(x[2]);
+    pose.yaw=x[2];pose.r=x[4];pose.vy=.11*x[4];bias=x[5];filtered_v=x[3];
+    return true;
+  }
+};
+}
