@@ -8,9 +8,9 @@ case "$mode" in fixed|actor_adapt|critic_adapt|full_adapt) ;; *) echo "Unknown m
 if ! sha256sum -c build/hse2_pty.sha256; then
   echo "Run bash tools/check_hse2.sh --pty successfully first"; exit 2
 fi
-unset START_POSE NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST HARDWARE_RUNNER REPLAY_GROUND
+unset NMPC_V112_SHADOW NMPC_V113_SHADOW NMPC_HSE2 START_POSE NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST HARDWARE_RUNNER REPLAY_GROUND
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NMPC_PROFILE=V11 STATE_ESTIMATOR=ekf
-export NMPC_V111_SCALE=1.014 NMPC_V112_SHADOW=0.967 NMPC_V113_SHADOW=1 NMPC_HSE2=shadow
+export NMPC_V111_SCALE=1.014
 if (( $# <= 2 )); then
   read -r -p "Camera X_m Y_m yaw_deg: " x y yaw
 elif (( $# == 5 )); then
@@ -18,10 +18,10 @@ elif (( $# == 5 )); then
 else
   echo "Usage: bash tools/run_hse2.sh A fixed [X Y yaw]"; exit 2
 fi
-out="hardware_runs/HSE2_shadow_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
+out="hardware_runs/V11_capture_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
 model="models/V11_${mode}.model"
 test ! -e "$out"
-echo "V11 feedback with HSE2 shadow. Record AprilTag separately. Check HSE firmware."
+echo "V11 only. HSE2 replay after exit. Record AprilTag separately. Check HSE firmware."
 echo "Run ID: $out"
 start=$(date -u +%FT%TZ)
 rc=0
@@ -35,7 +35,7 @@ if [[ -d "$out" ]]; then
     sha256sum build/hardware_runner "$model"
   } > "$out/hse2_manifest.txt"
   audit=0
-  python3 tools/audit_hse2.py "$out" || audit=$?
+  python3 tools/single_hse2.py "$out" || audit=$?
   tar -czf "$out.tar.gz" "$out"
   echo "Archive $out.tar.gz"
   if (( rc == 0 )); then rc=$audit; fi
