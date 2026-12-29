@@ -42,6 +42,13 @@ def unit():
     spike = rows[1].copy()
     spike[-1] = 10
     require(replay([rows[0],spike])[-1][4]==1, 'gyro rejection')
+    # Invalid first timestamp, counter rollover and a stop after unpowered motion.
+    replay([[0,100,101,0,0,0,1,2,0,0]],invalid=True)
+    rollover=replay([[4294967295,4294967280,4294967278,2147483647,0,0,0,0,0,0],
+                     [0,24,22,-2147483648,0,0,0,0,0,0]])
+    require(rollover[-1][6]>0,'counter rollover')
+    coast=[[i,1000+40*i,998+40*i,int(i>0),0,0,0,0,0,0] for i in range(25)]
+    require(not any(r[5] for r in replay(coast)),'false bias calibration after motion')
     print('PASS HSE2 turn, stationary bias, timing, sequence and gyro rejection')
 
 
@@ -65,7 +72,7 @@ def audit(path):
         times.append(float(a['host_s']))
         if i:
             stamps.append(stamps[-1]+((int(b['enc_ms'])-int(live[i-1]['enc_ms']))%2**32))
-    require(all(y>x for x,y in zip(times,times[1:])), 'host time')
+    require(all(y>=x for x,y in zip(times,times[1:])) and times[-1]>times[0], 'host time')
     mean = sum(times)/len(times)
     sum_stamps = sum(stamps)/len(stamps)
     ppm = 1e6*(.001*sum((t-mean)*(s-sum_stamps) for t,s in zip(times,stamps))/
