@@ -1,4 +1,5 @@
 #include "hardware_session.hpp"
+#include "hse2.hpp"
 #include "ground_estimator.hpp"
 #include "heading_trial.hpp"
 #include "v112.hpp"
