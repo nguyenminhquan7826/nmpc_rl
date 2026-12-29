@@ -59,6 +59,7 @@ class Hse2 {
       S+=h[i]*ph[i];
     }
     if(index==2)nu=std::remainder(nu,2*pi);
+    innovation[channel]=nu;variance[channel]=S;
     nis[channel]=nu*nu/S;
     if(nis[channel]>(index==3?100.:25.)){rejected|=1u<<channel;return;}
     M a=identity();
@@ -73,14 +74,15 @@ public:
   unsigned rows=0, rejected=0, zero_rows=0;
   bool rest=false;
   double speed=0,bias=0,filtered_v=0;
-  std::array<double,5> nis{};
+  std::array<double,5> nis{}, innovation{}, variance{};
+  const M& covariance() const {return P;}
   Pose pose{};
   bool update(const Telemetry& t,const Pose& raw){
     // This filter expects HSE TEL2, with IMU timestamp at or before encoder.
     // Unsigned deltas also accept the legitimate 32-bit rollover.
     if(t.enc_ms-t.imu_ms>50 || (!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y))))return false;
     if(!std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed))return false;
-    nis.fill(-1);rejected=0;
+    nis.fill(-1);innovation.fill(0);variance.fill(-1);rejected=0;
     if(!rows){
       origin=raw.yaw;
       x={{raw.x-HseCalibration::lever*std::cos(origin),raw.y-HseCalibration::lever*std::sin(origin),origin,0,0,0}};
