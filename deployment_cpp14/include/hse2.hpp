@@ -6,6 +6,12 @@
 
 namespace deployment {
 // Planar rear axle EKF, outputs translated to the CG. No Tag feedback.
+struct HseCalibration {
+  static constexpr double nominal=8.356351650350589e-5;
+  static constexpr double encoder=.973;
+  static constexpr double heading=1.014;
+  static constexpr double lever=.11;
+};
 class Hse2 {
   using V=std::array<double,6>;
   using M=std::array<V,6>;
@@ -74,7 +80,7 @@ public:
     nis.fill(-1);rejected=0;
     if(!rows){
       origin=raw.yaw;
-      x={{raw.x-.11*std::cos(origin),raw.y-.11*std::sin(origin),origin,0,0,0}};
+      x={{raw.x-HseCalibration::lever*std::cos(origin),raw.y-HseCalibration::lever*std::sin(origin),origin,0,0,0}};
       V sd{{.005,.005,.008,.01,.01,.003}};
       for(int i=0;i<6;i++)P[i][i]=sd[i]*sd[i];
       active=t.pwm!=0;
@@ -89,19 +95,19 @@ public:
       if(rest){
         observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
       }else observe(0,4,raw.r,.012,true);
-      if(rows%5==0)observe(1,2,origin+1.014*(raw.yaw-origin),.020);
+      if(rows%5==0)observe(1,2,origin+HseCalibration::heading*(raw.yaw-origin),.020);
       predict(.001*(dt-ti));
       const unsigned i=(rows-std::min(rows,3u))%4;
       const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
       const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
-      speed=dn*8.356351650350589e-5*.973/(.001*(t.enc_ms-times[i]));
+      speed=dn*HseCalibration::nominal*HseCalibration::encoder/(.001*(t.enc_ms-times[i]));
       observe(2,3,speed,rest?.001:.006);
     }
     ticks[rows%4]=t.total_ticks;times[rows%4]=t.enc_ms;
     last=t;++rows;
     for(int i=0;i<6;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0)return false;
-    pose=raw;pose.travel*=.973;pose.x=x[0]+.11*std::cos(x[2]);pose.y=x[1]+.11*std::sin(x[2]);
-    pose.yaw=x[2];pose.r=x[4];pose.vy=.11*x[4];bias=x[5];filtered_v=x[3];
+    pose=raw;pose.travel*=HseCalibration::encoder;pose.x=x[0]+HseCalibration::lever*std::cos(x[2]);pose.y=x[1]+HseCalibration::lever*std::sin(x[2]);
+    pose.yaw=x[2];pose.r=x[4];pose.vy=HseCalibration::lever*x[4];bias=x[5];filtered_v=x[3];
     return true;
   }
 };
