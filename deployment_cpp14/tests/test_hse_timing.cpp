@@ -16,6 +16,23 @@ int main(int argc,char **argv){
   assert(slot.classify(p,16.197142711)==TrackingSlots::Sample::Eligible);
   assert(slot.expired(16.231790649));
   assert(slot.classify(p,16.231790649)==TrackingSlots::Sample::Invalid);
+  assert(processing_overdue(TrackingPhase::Tracking,slot,16.231790649));
+  // Pi: 1239 was the last tracking feedback. Packet 1240 was a coast
+  // sample 40 ms later, after the first STOP had already been sent.
+  TrackingSlots finish(.08);
+  Telemetry last{};
+  last.enc_ms=50480; last.imu_ms=50478;
+  finish.begin(last,49.465222918);
+  assert(finish.mark_sent(49.468564403));
+  last.enc_ms+=80; last.imu_ms+=80;
+  assert(!processing_overdue(TrackingPhase::Tracking,finish,49.545362773));
+  finish.advance(last,49.545223062);
+  const double coast=49.585373920;
+  assert(finish.expired(coast));
+  assert(processing_overdue(TrackingPhase::Tracking,finish,coast));
+  assert(!processing_overdue(TrackingPhase::Stop,finish,coast));
+  assert(!processing_overdue(TrackingPhase::Stopped,finish,coast));
+  std::cout<<"PASS Pi 1239 -> STOP -> 1240, active deadline retained\n";
   // New packet 233 was already late at read() completion.
   TrackingSlots late(.08);
   late.begin(p,9.225380507);
