@@ -53,12 +53,12 @@ def audit(path):
     old = [r for r in read('tracking_states.csv') if r['accepted']=='1']
     live = read('hse2.csv')
     require(len(old)==len(live)==int(meta['hse2_rows']) and len(old)>1, 'sample count')
-    keys = 'packet_seq enc_ms imu_ms reported_ticks reported_pwm physical_vx physical_x physical_y raw_yaw raw_r'.split()
+    keys = 'packet_seq enc_ms imu_ms reported_ticks reported_pwm physical_vx raw_x raw_y raw_yaw raw_r'.split()
     out = replay([[r[k] for k in keys] for r in old])
     errors, times, stamps = [], [], [0]
     for i,(a,b,c) in enumerate(zip(old,live,out)):
         require(a['packet_seq']==b['seq'] and a['enc_ms']==b['enc_ms'] and a['imu_ms']==b['imu_ms'], 'packet mismatch')
-        for k,v in zip('x y yaw bias reject rest'.split(),c):
+        for k,v in zip('x y yaw bias reject rest v_filter r vy'.split(),c):
             err = abs(float(b[k])-v)
             require(err<1e-8, f"replay mismatch {b['seq']} {k}")
             errors.append(err)
@@ -72,14 +72,21 @@ def audit(path):
                sum((t-mean)**2 for t in times)-1)
     result = {k:v for k,v in meta.items() if k.startswith('hse2_') or k in
               'reason route_goal_reached tracking_missed_slots stop_ack stationary_confirmed active_invalid_tel ground_rehearsal'.split()}
-    result.update(replay_match=True,max_error=max(errors),reject_rows=sum(r[4]!=0 for r in out),
+    control=read('tracking_control.csv')
+    index={r['seq']:r for r in live}
+    for c in control:
+        r=index[c['packet_seq']]
+        for j,k in enumerate('v_filter vy yaw r x y'.split()):
+            require(abs(float(c[f'state{j}'])-float(r[k]))<1e-8, f'mixed state {k}')
+    result.update(states_checked=len(control),replay_match=True,max_error=max(errors),reject_rows=sum(r[4]!=0 for r in out),
                   mcu_vs_host_ppm=round(ppm,2),duration_s=times[-1]-times[0],
                   max_compute_us=max(float(r['compute_us']) for r in live))
     report = json.dumps(result,indent=2,allow_nan=False)
     print(report)
     (path/'hse2_audit.json').write_text(report+'\n')
-    require(meta['hse2_valid']=='1' and meta['hse2_mode']=='shadow', 'invalid shadow')
-    require(meta['reason']=='completed' and all(meta[k]=='1' for k in
+    require(meta['hse2_valid']=='1' and meta['hse2_mode']=='control' and meta['ground_rehearsal']=='1' and meta['state_estimator']=='hse2', 'invalid HSE2 PTY')
+    require(not any((path/f).exists() for f in ('shadow112.csv','shadow113.csv','ekf_diagnostics.csv')), 'legacy outputs detected')
+    require(control and meta['reason']=='completed' and all(meta[k]=='1' for k in
             ['route_goal_reached','stop_ack','stationary_confirmed']) and
             meta['tracking_missed_slots']=='0' and meta['active_invalid_tel']=='0','incomplete or faulty run')
 
