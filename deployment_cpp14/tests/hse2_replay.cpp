@@ -2,7 +2,13 @@
 #include <iomanip>
 #include <iostream>
 using namespace deployment;
-int main(){
+int main(int argc,char**argv){
+  if(argc==2 && std::string(argv[1])=="--calibration"){
+    std::cout<<std::setprecision(17)<<HseCalibration::nominal<<" "<<HseCalibration::encoder
+             <<" "<<HseCalibration::heading<<" "<<HseCalibration::lever<<"\n";
+    return 0;
+  }
+  if(argc!=1)return 1;
   Hse2 filter;
   Telemetry t{};
   Pose p{};
@@ -14,7 +20,7 @@ int main(){
       return 2;
     }
     std::cout<<filter.pose.x<<' '<<filter.pose.y<<' '<<filter.pose.yaw<<' '
-             <<filter.bias<<' '<<filter.rejected<<' '<<filter.rest<<'\n';
+             <<filter.bias<<' '<<filter.rejected<<' '<<filter.rest<<' '<<filter.filtered_v<<' '<<filter.pose.r<<' '<<filter.pose.vy<<'\n';
   }
   return !std::cin.eof() || !filter.rows;
 }
