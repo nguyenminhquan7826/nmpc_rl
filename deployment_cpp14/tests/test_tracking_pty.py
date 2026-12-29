@@ -242,7 +242,13 @@ class TrackingPTY(unittest.TestCase):
   self.free_running(False,rehearsal=True,velocity80=True,steering=True,ground=True,speed_spikes=1,spike_ticks=16)
  def free_running(self,neutral,hil=False,motion=False,rehearsal=False,corrupt_after_arm=False,velocity80=False,steering=False,ground=False,yaw_spike=0.,yaw_samples=1,steps_override=None,short_route=False,speed_spikes=0,spike_ticks=15,straight_1m=False,arc=False,wide=False,arc_radius=4.,curve_startup=False,slow=False,yaw015=False,servo25=False,servo30=False,vmin025=False,low_ticks=None,vref010=False,full_route=False,vref020=False,mode='fixed',stage31=False,vx030=False,figure_eight=False,compact_route=None):
   # Independent telemetry. Neutral uses the measured faster MCU clock case.
-  period=.0392 if neutral else .041
+  single=os.environ.get('NMPC_HSE2')=='control'
+  period=.040 if single else .0392 if neutral else .041
+  if single:
+   exe=Path(__file__).resolve().parents[1]/'build/hse2_replay'
+   nominal,k,heading_scale,lr_hse=map(float,subprocess.check_output([exe,'--calibration'],text=True).split())
+   self.assertTrue(full_route and (figure_eight or compact_route))
+   previous_s=0.
   ref_speed=.065 if slow else .1
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);args=setup(p)
@@ -275,7 +281,7 @@ class TrackingPTY(unittest.TestCase):
     if estimator!='legacy':
      # Generate ideal rear encoder travel and body yaw from CG positions.
      # Use successive XY chords, independently of the C++ reference conversion.
-     lr=.119047619047619
+     lr=lr_hse if single else .119047619047619
      body=[route_yaw[0]]; rear=[0.]
      for a,b in zip(route_rows,route_rows[1:]):
       dx=float(b['X_ref_m'])-float(a['X_ref_m'])
@@ -406,25 +412,31 @@ class TrackingPTY(unittest.TestCase):
        # Synthetic physically consistent counts; distinct 10ms and 80ms
        # velocities in tracking. No actual actuator is connected.
        d=3.141592653589793*.065*(13/38)/(11*4*19)
+       if single:d=nominal*k
        delta_ticks=round(speed*.01/d) if full_route else 10 if not slow and speed>=.07 else round(speed*.01/d)
-       reported=round(delta_ticks*d/.01,4)
+       reported=round(delta_ticks*(nominal if single else d)/.01,4)
        total_ticks+=round(speed*.04/d) if full_route else 4*delta_ticks+(2 if speed>=(.05 if slow else .07) else 0)
        if low_ticks is not None and not low_sent and len(run_servos)>16:
         total_ticks+=low_ticks-delta_ticks
-        delta_ticks=low_ticks;reported=round(delta_ticks*d/.01,4);low_sent=True
+        delta_ticks=low_ticks;reported=round(delta_ticks*(nominal if single else d)/.01,4);low_sent=True
        if speed_spikes and speed>=.07 and speed_sent<speed_spikes:
         # 15 ticks during the last 10 ms, but 42 over all 40 ms.
-        delta_ticks=spike_ticks;reported=round(delta_ticks*d/.01,4)
+        delta_ticks=spike_ticks;reported=round(delta_ticks*(nominal if single else d)/.01,4)
         speed_sent+=1
       # Prescribed geometric telemetry, not a closed-loop vehicle simulation.
       heading= -total_ticks*(math.pi*.065*(13/38)/(11*4*19))/arc_radius*180/math.pi if arc else 0.
       gyro=reported/arc_radius*180/math.pi if arc else 0.
       if full_route:
        s=total_ticks*(math.pi*.065*(13/38)/(11*4*19))
+       if single:s=total_ticks*nominal*k
        heading=-math.degrees(interp(route_yaw,s)-route_yaw[0])
        if (figure_eight or compact_route) and "NMPC_V111_SCALE" in os.environ:
         heading/=float(os.environ["NMPC_V111_SCALE"])
        gyro=math.degrees(reported*interp(route_k,s))
+       if single:
+        heading/=heading_scale
+        gyro=math.degrees((interp(route_yaw,s)-interp(route_yaw,previous_s))/.040)
+        previous_s=s
       if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
        gyro=yaw_spike;yaw_sent+=1
       os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
@@ -496,7 +508,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertGreaterEqual(int(summary['rx_timing_events']),len(trace))
      self.assertEqual(summary['route_goal_reached'],'1')
      self.assertEqual(summary['reason'],'completed')
-     self.assertEqual(summary['state_estimator'],estimator)
+     self.assertEqual(summary['state_estimator'],'hse2' if single else estimator)
      if 'NMPC_V111_SCALE' in os.environ:
       self.assertEqual(summary['v11_verified'],'1')
       self.assertAlmostEqual(float(summary['heading_scale']),float(os.environ['NMPC_V111_SCALE']))
@@ -594,6 +606,7 @@ class TrackingPTY(unittest.TestCase):
      self.assertEqual(summary['neutral_pre_gate_ignored'],'1')
      self.assertEqual(summary['neutral_ready_samples'],'3')
      self.assertEqual(summary['odometry_status'],'none')
+    elif single:self.assertLess(abs(float(summary['tracking_phase_trim_sum_ms'])),25)
     else:self.assertGreater(float(summary['tracking_phase_trim_sum_ms']),5 if rehearsal else 25)
     if rehearsal:
      self.assertEqual(summary['requested_tracking_steps'],str(950 if figure_eight else 1150 if compact_route else 1500 if vref020 else 2600 if full_route
@@ -622,8 +635,12 @@ class TrackingPTY(unittest.TestCase):
       self.assertEqual(summary['ground_rehearsal'],'1')
       self.assertEqual(summary['state_source'],'synthetic_ground_pty')
      self.assertTrue(any(abs(float(r['state0'])-float(vel[r['packet_seq']]['raw_vx']))>1e-4 for r in controls))
+     if single:
+      with (p/'out/hse2.csv').open() as f:est={r['seq']:r for r in csv.DictReader(f)}
      for r in controls:
-      self.assertAlmostEqual(float(r['state0']),float(vel[r['packet_seq']]['v80']),places=10)
+      seq=r['packet_seq']
+      expected=est[seq]['v_filter'] if single else vel[seq]['v80']
+      self.assertAlmostEqual(float(r['state0']),float(expected),places=10)
       self.assertEqual(r['success'],'1')
       self.assertEqual(r['clipped'],'0')
       if steering:self.assertTrue((45<=int(r['servo_request'])<=105) if servo30 else (50<=int(r['servo_request'])<=100) if servo25 else (52<=int(r['servo_request'])<=98) if wide else (70<=int(r['servo_request'])<=80))
