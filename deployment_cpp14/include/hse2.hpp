@@ -76,6 +76,9 @@ public:
   std::array<double,5> nis{};
   Pose pose{};
   bool update(const Telemetry& t,const Pose& raw){
+    // This filter expects HSE TEL2, with IMU timestamp at or before encoder.
+    // Unsigned deltas also accept the legitimate 32-bit rollover.
+    if(t.enc_ms-t.imu_ms>50 || (!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y))))return false;
     if(!std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed))return false;
     nis.fill(-1);rejected=0;
     if(!rows){
@@ -83,12 +86,14 @@ public:
       x={{raw.x-HseCalibration::lever*std::cos(origin),raw.y-HseCalibration::lever*std::sin(origin),origin,0,0,0}};
       V sd{{.005,.005,.008,.01,.01,.003}};
       for(int i=0;i<6;i++)P[i][i]=sd[i]*sd[i];
-      active=t.pwm!=0;
+      active=t.pwm!=0||std::abs(t.speed)>=1e-6;
     } else {
       uint32_t dt=t.enc_ms-last.enc_ms, ti=t.imu_ms-last.enc_ms;
       if(dt==0||dt>200||ti>dt||t.imu_ms-last.imu_ms==0||
          t.imu_ms-last.imu_ms>200||t.sequence-last.sequence!=1)return false;
-      active=active||t.pwm!=0;
+      // PWM can be zero when coasting or in a PTY. Never relearn the
+      // pre-start bias once motion has been observed.
+      active=active||t.pwm!=0||t.total_ticks!=last.total_ticks||std::abs(t.speed)>=1e-6;
       quiet=(!active&&t.total_ticks==last.total_ticks&&std::abs(t.speed)<1e-6&&std::abs(raw.r)<.03)?quiet+1:0;
       rest=quiet>=10;
       predict(.001*ti);
