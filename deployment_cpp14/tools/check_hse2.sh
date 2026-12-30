@@ -5,8 +5,14 @@ cd "$(dirname "$0")/.."
 unset NMPC_V111_SCALE NMPC_V112_SHADOW NMPC_V113_SHADOW HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 rm -f build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
-bash tools/check_v112.sh
+source tools/hse2_manifest.sh
 python3 tools/restore_v11.py --check
+bash tools/check_v112.sh
+g++ -std=c++14 -O2 -Iinclude tests/test_heading_trial.cpp src/{ground_estimator,hardware_control,telemetry}.cpp -o build/test_heading_config
+build/test_heading_config models
+echo "PASS V11 native parameter checks for all four modes"
+g++ -std=c++14 -O2 -Iinclude tests/test_v11_weights.cpp src/{online_ac,online_controller}.cpp -o build/test_v11_weights
+build/test_v11_weights
 python3 tests/test_controller_config.py
 g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/hse2_replay.cpp -o build/hse2_replay
 g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse_timing.cpp -o build/test_hse_timing
@@ -19,9 +25,13 @@ python3 tests/test_campaign_v1154.py
 python3 tools/audit_hse2.py
 python3 tools/single_hse2.py
 if [[ ${1:-} == --pty ]]; then
+  before=$(hse2_digest)
   python3 tools/pty_hse2.py
   python3 tools/pty_hse2.py --capture
-  sha256sum build/hardware_runner build/hse2_replay > build/hse2_pty.sha256
+  python3 tools/restore_v11.py --check
+  after=$(hse2_digest)
+  [[ "$before" == "$after" ]] || { echo "Inputs changed during PTY"; exit 1; }
+  printf '%s\n' "$after" > build/hse2_pty.sha256
   cp build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
   echo "HSE2 isolated + V11 capture fixed A PTY PASS"
 fi

@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tools"))
 from controller_config import CONFIG, MODES, PROFILES, mode_config
-from restore_v11 import all_models, apply_models, model_fields
+from restore_v11 import all_models, apply_models, contract, check_contract
 
 baseline = all_models()
 assert len(baseline) == 8
@@ -37,6 +37,9 @@ assert baseline == all_models()
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)/"models"
     build = Path(tmp)/"build"
+    header = root.parent/"include/v11_config.generated.hpp"
+    header.parent.mkdir()
+    header.write_text(contract(baseline))
     root.mkdir()
     build.mkdir()
     for name, data in baseline.items():
@@ -47,9 +50,34 @@ with tempfile.TemporaryDirectory() as tmp:
     apply_models(root, baseline, build)
     assert all(m.is_file() for m in marks)
     apply_models(root, modified, build)
+    check_contract(root, modified)
+    assert contract(baseline) != contract(modified)
     assert all(not m.exists() for m in marks)
     assert all((root/k).read_text() == v for k, v in modified.items())
     backups = list((root.parent/"model_backups").iterdir())
     assert len(backups) == 1
     assert all((backups[0]/k).read_text() == v for k, v in baseline.items())
 print("PASS centralized config: per-mode isolation, gamma validation, backup and PTY invalidation")
+
+fixed = CONFIG["V11"]["fixed"]
+saved = fixed.copy()
+try:
+    fixed.update(fixed_qf=[120, 30, 500, 20, 100, 100], gamma=.95,
+                 critic_p="fixed_qf", critic_lower=[60, 15, 150, 10, 50, 50],
+                 critic_upper=[360, 90, 750, 180, 19293.75, 20212.5])
+    candidate = all_models()
+    assert all(candidate[k] == baseline[k] for k in baseline if k != "V11_fixed.model")
+    assert "critic_p 6 120 30 500 20 100 100" in candidate["V11_fixed.model"]
+    fixed["fixed_q"] = list(mode_config("V11", "fixed")["fixed_q"])
+    fixed["fixed_q"][2] = mode_config("V11", "fixed")["upper"][2]
+    try:
+        all_models()
+    except ValueError as error:
+        assert "V11/fixed: fixed_q[2] (yaw)" in str(error)
+    else:
+        raise AssertionError("accepted Q at upper bound")
+finally:
+    fixed.clear()
+    fixed.update(saved)
+assert baseline == all_models()
+print("PASS Fixed custom Qf, gamma, strict Q bounds and mode isolation")

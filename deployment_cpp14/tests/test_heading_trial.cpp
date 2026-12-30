@@ -7,7 +7,11 @@ int main(int argc,char **argv) {
   for(std::string name:{"fixed","actor_adapt","critic_adapt","full_adapt"}) {
     auto m=read_numbers(std::string(argv[1])+"/V11_"+name+".model","AC_MODEL_V1");
     verify_v11(m,name);
-    for(auto key:{"fixed_q","fixed_r","fixed_qf","critic_p","critic_rates","actor_lr"}) {
+    auto wrong=m;
+    wrong["transfer_init"]={0};
+    try {verify_v11(wrong,name);assert(false);} catch(const std::invalid_argument &) {}
+    for(const auto &entry:expected_v11(name)) {
+      const auto &key=entry.first;
       auto bad=m;
       bad[key][0]+=1;
       try {verify_v11(bad,name);assert(false);} catch(const std::invalid_argument &) {}

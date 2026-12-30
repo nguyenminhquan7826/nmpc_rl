@@ -1,6 +1,6 @@
 #pragma once
 #include "telemetry.hpp"
-#include "numeric_io.hpp"
+#include "v11_config.generated.hpp"
 #include <cmath>
 
 namespace deployment {
@@ -50,18 +50,14 @@ struct HeadingTrial {
   }
 };
 inline void verify_v11(const Numbers &model,const std::string &mode) {
-  using V=std::vector<double>;
-  int index=mode=="fixed"?0:mode=="actor_adapt"?1:mode=="critic_adapt"?2:mode=="full_adapt"?3:-1;
-  const double p=index==0?130:1007.5;
-  const V terminal{120,30,500,60,p,p};
-  const V trained{359.9197342298196,89.996398524801634,749.82451321158999,
-                  179.75855895036668,7711.3810542523033,6959.7693100630449};
-  ensure(index>=0 && (model.count("transfer_init")?integer(model,"transfer_init",1,3):0)==index &&
-         model.at("fixed_q")==V{12,3,50,6,100.75,100.75} &&
-         model.at("fixed_r")==V{5,10} && model.at("fixed_qf")==terminal &&
-         model.at("critic_p")==(index>=2?trained:terminal) &&
-         model.at("critic_rates")==V{30,30,6,12,240,240} &&
-         scalar(model,"actor_lr")==1e-5 && scalar(model,"gamma")==.91,
-         "V11.1 mode, Q/R/P or learning parameters mismatch");
+  const auto &expected = expected_v11(mode);
+  ensure(model.count("transfer_init") == expected.count("transfer_init"),
+         "V11/" + mode + ": transfer_init mismatch");
+  for (const auto &entry : expected) {
+    const auto actual = model.find(entry.first);
+    ensure(actual != model.end() && actual->second == entry.second,
+           "V11/" + mode + ": mismatched " + entry.first +
+           ". Apply controller_config.py and rebuild with check_hse2.sh --pty");
+  }
 }
 }

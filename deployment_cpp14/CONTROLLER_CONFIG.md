@@ -53,3 +53,33 @@ Không bỏ qua gate. Lệnh chạy xe và giới hạn an toàn không đổi.
 ```bash
 bash tools/run_hse2_hardware.sh A fixed
 ```
+
+## V11.5.4a — chỉnh một lần và kiểm tra lại
+
+Dừng runner và ngắt nguồn motor. Chỉnh khối `V11` trong `tools/controller_config.py`.
+Mỗi mode có các trường riêng. Giữ đủ bốn mode. Ví dụ để thử Qf mới
+chỉ trong Fixed, thay ba dòng tương ứng trong `V11["fixed"]` như sau.
+
+```python
+"fixed_qf": [120., 30., 500., 20., 100., 100.],
+"critic_p": "fixed_qf",
+"critic_lower": [60., 15., 150., 10., 50., 50.],
+```
+
+Giới hạn P áp dụng cho cả Qf và critic_p, có lấy hai đầu mút.
+Q/R danh định của Fixed và Critic phải nằm hẳn bên trong lower/upper.
+Giữ nguyên các giới hạn điều khiển và điều kiện STOP. Lưu cấu hình từng
+đợt chạy để đối chiếu công bằng với baseline.
+
+```bash
+python3 tools/restore_v11.py --show V11
+bash tools/apply_hse2.sh
+```
+
+Lệnh thứ hai áp dụng cấu hình, biên dịch lại và chạy kiểm tra offline.
+Python sinh `include/v11_config.generated.hpp` cùng với model. Không sửa
+header bằng tay. C++ đối chiếu các trường cấu hình của mode đang chạy.
+Launcher kiểm tra toàn bộ model gồm tensor từ checkpoint và đối chiếu
+dấu SHA256 của cấu hình, model V11 và binary với lần PTY thành công.
+Các dấu cũ chỉ chứa hai binary sẽ bị từ chối. Nếu PTY dừng sớm, đọc
+stderr của hardware_runner. Chỉ chạy xe sau khi kiểm tra thành công trên Pi.

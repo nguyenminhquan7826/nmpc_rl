@@ -71,7 +71,10 @@ class TrackingPTY(unittest.TestCase):
          scheduled.append((base+.08,speed,servo,40))
      time.sleep(.001)
     out,err=proc.communicate(timeout=2)
-    summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
+    summary_path=p/'out/summary.txt'
+    if not summary_path.is_file():
+     self.fail(f"hardware_runner exited {proc.returncode} without summary.txt\nstderr: {err}\nstdout: {out}")
+    summary=dict(l.split('=',1) for l in summary_path.read_text().splitlines())
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
     with (p/'out/tracking_control.csv').open() as f:control=list(csv.DictReader(f))
@@ -445,7 +448,10 @@ class TrackingPTY(unittest.TestCase):
        f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
       if stage31:sent_tel.append((seq,next_tel-period,before_write,time.monotonic()))
     out,err=proc.communicate(timeout=2)
-    summary=dict(l.split('=',1) for l in (p/'out/summary.txt').read_text().splitlines())
+    summary_path=p/'out/summary.txt'
+    if not summary_path.is_file():
+     self.fail(f"hardware_runner exited {proc.returncode} without summary.txt\nstderr: {err}\nstdout: {out}")
+    summary=dict(l.split('=',1) for l in summary_path.read_text().splitlines())
     self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault or low_fault else 0,out+err+str(summary))
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')

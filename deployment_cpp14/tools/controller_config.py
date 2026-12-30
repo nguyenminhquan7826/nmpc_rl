@@ -40,16 +40,23 @@ COMMON = {
 V11 = {
     "fixed": {
         "actor_lr": 1e-5, "critic_lr": 60., "gamma": .91,
+        # Q, Qf: vx, vy, yaw, yaw_rate, x, y. R: longitudinal, steering.
+        "fixed_q": [12., 3., 50., 6., 100.75, 100.75],
+        "fixed_r": [5., 10.],
         "fixed_qf": [120., 30., 500., 60., 130., 130.],
         "critic_p": "fixed_qf",
         "critic_lower": [60., 15., 150., 30., 130., 130.],
     },
     "actor_adapt": {
         "actor_lr": 1e-5, "critic_lr": 60., "gamma": .91,
-        # Frozen P: set critic_p explicitly to change Actor's actual Qf.
+        # Network Q/R. Frozen terminal P follows this mode's fixed_qf.
+        "fixed_qf": [120., 30., 500., 60., 1007.5, 1007.5],
+        "critic_p": "fixed_qf",
     },
     "critic_adapt": {
         "actor_lr": 1e-5, "critic_lr": 60., "gamma": .91,
+        "fixed_q": [12., 3., 50., 6., 100.75, 100.75],
+        "fixed_r": [5., 10.],
         "critic_p": "checkpoint",
     },
     "full_adapt": {
@@ -73,6 +80,8 @@ CONFIG = {"V11": V11, "V11_LR50": V11_LR50}
 
 def mode_config(profile, mode):
     """Return an independent configuration, rejecting misspelled keys."""
+    if mode not in CONFIG[profile]:
+        raise ValueError(f"Missing mode {profile}/{mode}. Keep all four modes.")
     overrides = CONFIG[profile][mode]
     unknown = set(overrides) - set(COMMON) - {"actor_lr", "critic_lr", "gamma"}
     if unknown:
