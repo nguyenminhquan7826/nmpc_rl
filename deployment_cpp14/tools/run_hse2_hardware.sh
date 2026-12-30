@@ -2,12 +2,23 @@
 # Experimental physical ground run, explicit opt-in. One run per invocation.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+unset NMPC_HSE2_CTE_X2
+stamp=build/hse2_hardware_pty.sha256
+prefix=V1154_HSE2
+if [[ ${1:-} == --cte-x2 ]]; then
+    shift
+    [[ ${1:-} == A && ${2:-} == fixed ]] || { echo "Trial requires A fixed"; exit 2; }
+    stamp=build/hse2_x2_pty.sha256
+    prefix=V1154_CTE10_HSE2
+    export NMPC_HSE2_CTE_X2=1
+    echo "Fixed A trial: 10 cm tracking corridor. Check extra clearance and emergency cutoff."
+fi
 route=${1:-A}
 mode=${2:-fixed}
 case "$route" in A|B|D) ref=$route;; C) ref=C-extended;; *) echo "Expected A B C D"; exit 2;; esac
 case "$mode" in fixed|actor_adapt|critic_adapt|full_adapt) ;; *) echo "Unknown mode"; exit 2;; esac
 source tools/hse2_manifest.sh
-hse2_verified build/hse2_hardware_pty.sha256 || { echo "Run bash tools/check_hse2.sh --pty successfully first"; exit 2; }
+hse2_verified "$stamp" || { echo "Run bash tools/check_hse2.sh --pty-x2 for the trial or --pty for standard runs"; exit 2; }
 python3 tools/restore_v11.py --check
 unset NMPC_V112_SHADOW NMPC_V113_SHADOW NMPC_V111_SCALE NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE HARDWARE_RUNNER REPLAY_GROUND NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NMPC_PROFILE=V11 STATE_ESTIMATOR=cg
@@ -22,9 +33,10 @@ echo "Confirm V11.4B2 HSE is flashed and reset. Stop all other serial readers."
 echo "HSE2 controls the real car; record AprilTag independently. Existing limits remain enabled."
 read -r -p "HSE firmware confirmed and vehicle stationary? Type HSE: " confirmed
 [[ "$confirmed" == HSE ]] || exit 2
-hse2_verified build/hse2_hardware_pty.sha256 || { echo "Inputs changed during confirmation"; exit 2; }
+hse2_verified "$stamp" || { echo "Inputs changed during confirmation"; exit 2; }
 export NMPC_HSE2=hardware
-out="hardware_runs/V1154_HSE2_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
+mkdir -p hardware_runs
+out="hardware_runs/${prefix}_${route}_${mode}_$(date +%Y%m%d_%H%M%S)"
 model="models/V11_${mode}.model"
 test ! -e "$out"
 echo "Run ID: $out"

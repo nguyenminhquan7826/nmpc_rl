@@ -70,10 +70,16 @@ struct CorridorEvidence {
   const char *reason="invalid_pose_or_progress";
   double s=NAN, distance=NAN, travel_error=NAN, yaw_error=NAN;
 };
+enum class CorridorTrial { Standard, FixedA10cm };
+inline double corridor_limit(CorridorTrial trial) {
+  return trial==CorridorTrial::FixedA10cm ? .10 : .05;
+}
 // Independent local corridor: never search a distant segment or jump at a crossing.
 inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,
                                      double &progress,double &cte,
-                                     CorridorEvidence *out=nullptr) {
+                                     CorridorEvidence *out=nullptr,
+                                     CorridorTrial trial=CorridorTrial::Standard) {
+  const double limit=corridor_limit(trial);
   if(out) *out=CorridorEvidence{};
   if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.yaw)||
      !std::isfinite(p.travel)||p.travel<-.01||p.travel>path.end()-path.start()+.10||
@@ -98,8 +104,8 @@ inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,
   }
   const double gap=s_best-path.start()-p.travel;
   if(out){out->s=s_best;out->distance=best;out->travel_error=gap;}
-  if(!std::isfinite(best)||best>.05||std::abs(gap)>.30) {
-    if(out) out->reason=!std::isfinite(best)?"projection":best>.05?"distance":"travel";
+  if(!std::isfinite(best)||best>limit||std::abs(gap)>.30) {
+    if(out) out->reason=!std::isfinite(best)?"projection":best>limit?"distance":"travel";
     return false;
   }
   const auto x=path.interpolate(s_best);

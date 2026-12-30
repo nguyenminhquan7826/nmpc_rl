@@ -44,6 +44,11 @@ def main():
             except Exception as error:
                 print("Partial PTY audit",error,flush=True)
         raise
+    if not capture:
+        meta=dict(line.split("=",1) for line in (out/"fixed/summary.txt").read_text().splitlines())
+        limit=.10 if os.getenv("NMPC_HSE2_CTE_X2")=="1" else .05
+        if float(meta["tracking_corridor_limit_m"]) != limit:
+            raise RuntimeError("Incorrect tracking corridor")
     analyze(out/"fixed")
     if capture:
         run=out/"fixed"

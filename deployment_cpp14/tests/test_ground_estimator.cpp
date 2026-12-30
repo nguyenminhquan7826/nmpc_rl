@@ -77,6 +77,22 @@ int main(int argc, char **argv) {
       assert(!ground_reference_pose_ok(path,sample,progress,distance,&evidence));
       assert(std::string(evidence.reason)=="yaw" && std::abs(evidence.yaw_error-.153698)<1e-5);
       assert(progress==7.2981084587);
+      const auto trial=CorridorTrial::FixedA10cm;
+      assert(!ground_reference_pose_ok(path,sample,progress,distance,&evidence,trial));
+      assert(std::string(evidence.reason)=="yaw");
+      // Replay HSE2 seq 7848 using the previous local projection.
+      auto guard=cad;
+      guard.use_cg_heading(.11);
+      progress=5.5277351668520751;
+      sample.x=2.4613421262358943; sample.y=1.5366526945789376;
+      sample.yaw=7.1261767620771224; sample.travel=5.535;
+      assert(!ground_reference_pose_ok(guard,sample,progress,distance,&evidence));
+      assert(std::string(evidence.reason)=="distance");
+      assert(ground_reference_pose_ok(guard,sample,progress,distance,&evidence,trial));
+      assert(std::abs(distance-.05000081)<1e-7);
+      sample.x+=.08;
+      assert(!ground_reference_pose_ok(guard,sample,progress,distance,&evidence,trial));
+      assert(std::string(evidence.reason)=="distance" && evidence.distance>.10);
     }
     for (size_t i=0;i<path.rows().size();++i) {
       const auto &x=path.rows()[i].state, &r=cad.rows()[i].state;

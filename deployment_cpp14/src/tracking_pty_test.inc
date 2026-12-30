@@ -196,6 +196,13 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const std::string hse_mode=hse_env?hse_env:"off";
   const bool hse_hardware=hse_mode=="hardware";
   const bool hse_control=hse_mode=="control"||hse_hardware;
+  const char *cte_trial=std::getenv("NMPC_HSE2_CTE_X2");
+  ensure(!cte_trial || (std::string(cte_trial)=="1" && hse_control && full_route &&
+         o.ground_figure_eight && !o.ground_compact_route && o.mode=="fixed"),
+         "CTE trial requires NMPC_HSE2_CTE_X2=1 and HSE2 Fixed A");
+  const auto corridor=cte_trial ? CorridorTrial::FixedA10cm : CorridorTrial::Standard;
+  if(cte_trial) std::cerr<<"EXPERIMENT Fixed A: tracking corridor 0.10 m, yaw and goal unchanged\n";
+  double peak_hse_cte=0;
   Hse2ClockCheck hse_clock;
   Hse2 hse;
   bool hse_valid=true;
@@ -927,9 +934,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     const auto &pose=observer.pose();
     if(full_route) {
       CorridorEvidence primary,kin;
-      const bool ok=ground_reference_pose_ok(guard_path,pose,full_progress,full_cte,&primary);
+      const bool ok=ground_reference_pose_ok(guard_path,pose,full_progress,full_cte,&primary,corridor);
       if(!ok || (o.estimator!="legacy" && !ground_reference_pose_ok(
-             guard_path,observer.kinematic(),cg_progress,cg_cte,&kin))) {
+             guard_path,observer.kinematic(),cg_progress,cg_cte,&kin,corridor))) {
         const double fault_time=now();
         fail("ground_odometry_envelope"); // Send STOP before writing diagnostics.
         const auto &hit=ok?kin:primary;
@@ -950,7 +957,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       }
       if(hse_env && hse_inside){
         CorridorEvidence evidence;
-        hse_inside=ground_reference_pose_ok(guard_path,hse.pose,hse_progress,hse_cte,&evidence);
+        hse_inside=ground_reference_pose_ok(guard_path,hse.pose,hse_progress,hse_cte,&evidence,corridor);
+        if(hse_inside)peak_hse_cte=std::max(peak_hse_cte,hse_cte);
         if(!hse_inside){
           if(hse_control)fail("hse2_odometry_envelope");
           summary<<"hse2_first_exit_seq="<<t.sequence<<"\nhse2_first_exit_reason="<<evidence.reason
@@ -1475,6 +1483,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            <<"\nshadow113_rows="<<rows113<<"\nshadow113_heading_scale=1.013\nshadow113_encoder_scale=0.973"
            <<"\nshadow113_lf_m=0.14\nshadow113_lr_m=0.11\nshadow113_adaptive=0\nshadow113_control=0\n";
   }
+  if(full_route)summary<<"tracking_corridor_limit_m="<<corridor_limit(corridor)
+                       <<"\nhse2_peak_accepted_cte_m="<<peak_hse_cte<<'\n';
   summary<<"state_estimator="<<(hse_control?"hse2":o.estimator.c_str())
          <<"\nrear_to_cg_m="<<guard_vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x

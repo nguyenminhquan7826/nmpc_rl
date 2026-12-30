@@ -171,7 +171,7 @@ def apply_models(root, contents, build):
     if header.is_file():
         (backup/header.name).write_bytes(header.read_bytes())
     # Remove both old validation markers before changing any live file.
-    for name in ("hse2_pty.sha256", "hse2_hardware_pty.sha256"):
+    for name in ("hse2_pty.sha256", "hse2_hardware_pty.sha256", "hse2_x2_pty.sha256"):
         (build/name).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix=".model_stage_", dir=root) as temp:
         for n in changed:

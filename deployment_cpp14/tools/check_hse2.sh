@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset NMPC_V111_SCALE NMPC_V112_SHADOW NMPC_V113_SHADOW HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-rm -f build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
+unset NMPC_HSE2_CTE_X2
+rm -f build/hse2_x2_pty.sha256 build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
 source tools/hse2_manifest.sh
 python3 tools/restore_v11.py --check
 bash tools/check_v112.sh
@@ -24,14 +25,21 @@ build/test_hse2_goal
 python3 tests/test_campaign_v1154.py
 python3 tools/audit_hse2.py
 python3 tools/single_hse2.py
-if [[ ${1:-} == --pty ]]; then
+if [[ ${1:-} == --pty || ${1:-} == --pty-x2 ]]; then
   before=$(hse2_digest)
   python3 tools/pty_hse2.py
   python3 tools/pty_hse2.py --capture
+  if [[ $1 == --pty-x2 ]]; then
+    NMPC_HSE2_CTE_X2=1 python3 tools/pty_hse2.py
+  fi
   python3 tools/restore_v11.py --check
   after=$(hse2_digest)
   [[ "$before" == "$after" ]] || { echo "Inputs changed during PTY"; exit 1; }
   printf '%s\n' "$after" > build/hse2_pty.sha256
   cp build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
+  if [[ $1 == --pty-x2 ]]; then
+    cp build/hse2_pty.sha256 build/hse2_x2_pty.sha256
+    echo "PASS HSE2 Fixed A corridor 10 cm PTY"
+  fi
   echo "HSE2 isolated + V11 capture fixed A PTY PASS"
 fi
