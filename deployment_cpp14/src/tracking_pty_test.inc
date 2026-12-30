@@ -198,10 +198,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool hse_control=hse_mode=="control"||hse_hardware;
   const char *cte_trial=std::getenv("NMPC_HSE2_CTE_X2");
   ensure(!cte_trial || (std::string(cte_trial)=="1" && hse_control && full_route &&
-         o.ground_figure_eight && !o.ground_compact_route && o.mode=="fixed"),
-         "CTE trial requires NMPC_HSE2_CTE_X2=1 and HSE2 Fixed A");
-  const auto corridor=cte_trial ? CorridorTrial::FixedA10cm : CorridorTrial::Standard;
-  if(cte_trial) std::cerr<<"EXPERIMENT Fixed A: tracking corridor 0.10 m, yaw and goal unchanged\n";
+         o.ground_figure_eight && !o.ground_compact_route &&
+         (o.mode=="fixed" || o.mode=="actor_adapt" || o.mode=="critic_adapt" || o.mode=="full_adapt")),
+         "CTE trial requires NMPC_HSE2_CTE_X2=1 and HSE2 route A");
+  const auto corridor=cte_trial ? CorridorTrial::RouteA10cm : CorridorTrial::Standard;
+  if(cte_trial) std::cerr<<"EXPERIMENT A "<<o.mode<<": tracking corridor 0.10 m, yaw and goal unchanged\n";
   double peak_hse_cte=0;
   Hse2ClockCheck hse_clock;
   Hse2 hse;

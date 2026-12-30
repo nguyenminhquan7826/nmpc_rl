@@ -7,11 +7,11 @@ stamp=build/hse2_hardware_pty.sha256
 prefix=V1154_HSE2
 if [[ ${1:-} == --cte-x2 ]]; then
     shift
-    [[ ${1:-} == A && ${2:-} == fixed ]] || { echo "Trial requires A fixed"; exit 2; }
-    stamp=build/hse2_x2_pty.sha256
+    [[ ${1:-} == A && -n ${2:-} ]] || { echo "Trial requires A and an explicit mode"; exit 2; }
+    stamp="build/hse2_x2_${2}_pty.sha256"
     prefix=V1154_CTE10_HSE2
     export NMPC_HSE2_CTE_X2=1
-    echo "Fixed A trial: 10 cm tracking corridor. Check extra clearance and emergency cutoff."
+    echo "A $2 trial: 10 cm tracking corridor. Check extra clearance and emergency cutoff."
 fi
 route=${1:-A}
 mode=${2:-fixed}

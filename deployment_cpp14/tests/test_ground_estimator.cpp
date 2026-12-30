@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
       assert(!ground_reference_pose_ok(path,sample,progress,distance,&evidence));
       assert(std::string(evidence.reason)=="yaw" && std::abs(evidence.yaw_error-.153698)<1e-5);
       assert(progress==7.2981084587);
-      const auto trial=CorridorTrial::FixedA10cm;
+      const auto trial=CorridorTrial::RouteA10cm;
       assert(!ground_reference_pose_ok(path,sample,progress,distance,&evidence,trial));
       assert(std::string(evidence.reason)=="yaw");
       // Replay HSE2 seq 7848 using the previous local projection.

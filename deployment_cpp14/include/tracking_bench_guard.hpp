@@ -70,9 +70,9 @@ struct CorridorEvidence {
   const char *reason="invalid_pose_or_progress";
   double s=NAN, distance=NAN, travel_error=NAN, yaw_error=NAN;
 };
-enum class CorridorTrial { Standard, FixedA10cm };
+enum class CorridorTrial { Standard, RouteA10cm };
 inline double corridor_limit(CorridorTrial trial) {
-  return trial==CorridorTrial::FixedA10cm ? .10 : .05;
+  return trial==CorridorTrial::RouteA10cm ? .10 : .05;
 }
 // Independent local corridor: never search a distant segment or jump at a crossing.
 inline bool ground_reference_pose_ok(const ReferencePath &path,const Pose &p,

@@ -173,6 +173,8 @@ def apply_models(root, contents, build):
     # Remove both old validation markers before changing any live file.
     for name in ("hse2_pty.sha256", "hse2_hardware_pty.sha256", "hse2_x2_pty.sha256"):
         (build/name).unlink(missing_ok=True)
+    for mode in MODES:
+        (build/f"hse2_x2_{mode}_pty.sha256").unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix=".model_stage_", dir=root) as temp:
         for n in changed:
             (Path(temp)/n).write_text(contents[n])
