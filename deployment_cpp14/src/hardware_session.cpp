@@ -13,7 +13,7 @@ std::vector<double> HardwareSession::state(const Pose &p) const {
 HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
                                  const ReferencePath &path, Mode mode,
                                  unsigned seed, bool bench_command_constraint,
-                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30, bool adaptive_pty_rehearsal, bool cg_reference)
+                                 bool bench_allow_steering, bool wide_steering, double bench_speed_limit, bool servo25, bool servo30, bool adaptive_pty_rehearsal, bool cg_reference, bool lut1155)
     : config_(c), path_(path), tracker_(path_), controller_(m, mode, seed),
       bench_speed_limit_(bench_speed_limit),
       bench_command_constraint_(bench_command_constraint),
@@ -24,6 +24,10 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   limits_.max_speed = scalar(c, "max_speed");
   limits_.max_steering = scalar(c, "max_steering");
   limits_.servo_sign = integer(c, "servo_sign", -1, 1);
+  limits_.lut1155 = lut1155;
+  ensure(!lut1155 || (limits_.servo_sign == -1 && servo30 && bench_allow_steering &&
+         bench_command_constraint && wide_steering && bench_speed_limit == .20),
+         "V1155A requires HSE2 full steering and servo_sign=-1");
   ensure(limits_.servo_sign != 0, "Servo sign required");
   const auto p = field(c, "model", 9);
   drag_ = p[6] * p[7];
@@ -57,6 +61,10 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
     limits_.max_steering=std::min(limits_.max_steering,cap);
     config_["input_lower"][1]=std::max(lo[1],-limits_.max_steering);
     config_["input_upper"][1]=std::min(hi[1],limits_.max_steering);
+    if (lut1155) {
+      config_["input_lower"][1]=std::max(config_["input_lower"][1],calibrated_angle(105,limits_));
+      config_["input_upper"][1]=std::min(config_["input_upper"][1],calibrated_angle(46,limits_));
+    }
     ensure(config_["input_lower"][1]<0 && config_["input_upper"][1]>0,
            "Steering bench requires neutral in feasible steering interval");
   }
@@ -110,13 +118,13 @@ void HardwareSession::initialize_tracking(const Pose &p,
              std::isfinite(h.request) &&
              h.request >= config_.at("state_lower")[0] &&
              h.request <= std::min(config_.at("state_upper")[0], limits_.max_speed) &&
-             (h.servo==75 || (bench_allow_steering_ && wide_steering_ &&
+             (limits_.lut1155 ? h.servo==72 : h.servo==75 || (bench_allow_steering_ && wide_steering_ &&
                              (h.servo==75+10*limits_.servo_sign ||
                               h.servo==75+15*limits_.servo_sign ||
                                (servo30_ && bench_speed_limit_==.10 && h.servo==75+20*limits_.servo_sign)))),
          "Invalid startup handoff");
   std::vector<double> prev{(h.request - h.vx_before) / ts_ + drag_,
-                           wheel_angle(h.servo, limits_.servo_sign)};
+                           calibrated_angle(h.servo, limits_)};
   for (int j = 0; j < 2; ++j)
     ensure(prev[j] >= config_.at("input_lower")[j] &&
                prev[j] <= config_.at("input_upper")[j],

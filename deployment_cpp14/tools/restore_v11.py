@@ -175,6 +175,7 @@ def apply_models(root, contents, build):
         (build/name).unlink(missing_ok=True)
     for mode in MODES:
         (build/f"hse2_x2_{mode}_pty.sha256").unlink(missing_ok=True)
+        (build/f"hse2_1155a_{mode}_pty.sha256").unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix=".model_stage_", dir=root) as temp:
         for n in changed:
             (Path(temp)/n).write_text(contents[n])

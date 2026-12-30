@@ -43,7 +43,11 @@ public:
                   bool bench_command_constraint = false,
                   bool bench_allow_steering = false, bool wide_steering = false,
                   double bench_speed_limit = .10, bool servo25 = false, bool servo30 = false,
-                  bool adaptive_pty_rehearsal = false, bool cg_reference = false);
+                  bool adaptive_pty_rehearsal = false, bool cg_reference = false,
+                  bool lut1155 = false);
+  double steering_min() const { return config_.at("input_lower").at(1); }
+  double steering_max() const { return config_.at("input_upper").at(1); }
+  bool uses_lut1155() const { return limits_.lut1155; }
   // Initialize the first tracking solve from the last acknowledged startup
   // request, rather than pretending the vehicle was already tracking.
   void initialize_tracking(const Pose &p, const StartupHandoff &handoff);

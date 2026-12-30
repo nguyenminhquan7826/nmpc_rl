@@ -5,10 +5,14 @@ cd "$(dirname "$0")/.."
 unset NMPC_V111_SCALE NMPC_V112_SHADOW NMPC_V113_SHADOW HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 unset NMPC_HSE2_CTE_X2
+rm -f build/hse2_1155a_{fixed,actor_adapt,critic_adapt,full_adapt}_pty.sha256
 rm -f build/hse2_x2_{fixed,actor_adapt,critic_adapt,full_adapt}_pty.sha256 build/hse2_x2_pty.sha256 build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
 source tools/hse2_manifest.sh
 python3 tools/restore_v11.py --check
 bash tools/check_v112.sh
+g++ -std=c++14 -O2 -Iinclude tests/test_servo1155.cpp src/{hardware_control,telemetry}.cpp -o build/test_servo1155
+build/test_servo1155
+
 g++ -std=c++14 -O2 -Iinclude tests/test_heading_trial.cpp src/{ground_estimator,hardware_control,telemetry}.cpp -o build/test_heading_config
 build/test_heading_config models
 echo "PASS V11 native parameter checks for all four modes"
@@ -27,8 +31,14 @@ python3 tools/audit_hse2.py
 python3 tools/single_hse2.py
 if [[ ${1:-} == --pty || ${1:-} == --pty-x2 ]]; then
   before=$(hse2_digest)
-  python3 tools/pty_hse2.py
   python3 tools/pty_hse2.py --capture
+  for mode in fixed actor_adapt critic_adapt full_adapt; do
+    python3 tools/pty_hse2.py --mode "$mode"
+    current=$(hse2_digest)
+    [[ "$before" == "$current" ]] || { echo "Inputs changed during PTY"; exit 1; }
+    printf '%s\n' "$current" > "build/hse2_1155a_${mode}_pty.sha256"
+    echo "PASS V1155A A $mode corridor 5 cm PTY"
+  done
   python3 tools/restore_v11.py --check
   after=$(hse2_digest)
   [[ "$before" == "$after" ]] || { echo "Inputs changed during PTY"; exit 1; }
@@ -43,5 +53,5 @@ if [[ ${1:-} == --pty || ${1:-} == --pty-x2 ]]; then
       echo "PASS HSE2 A $mode corridor 10 cm PTY"
     done
   fi
-  echo "HSE2 isolated + V11 capture fixed A PTY PASS"
+  echo "V1155A HSE2 A four modes + legacy capture PTY PASS"
 fi

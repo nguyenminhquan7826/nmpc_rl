@@ -43,7 +43,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   const bool curve_startup=o.ground_curve_startup;
   const int startup_offset=o.ground_arc_r08?20:o.ground_arc_r1?15:10;
   const double startup_speed=(slow||o.ground_arc_r08)?.065:.08;
-  const int startup_target=curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
+  const bool lut1155=session.uses_lut1155();
+  ensure(!lut1155 || (full_route && !curve_startup && o.ground_figure_eight &&
+         !o.ground_compact_route && o.ground_vref020), "Invalid V1155A route");
+  if(lut1155) std::cerr<<"V1155A static LUT | RUN center 72 | ARM/STOP 75 | no delay compensation\n";
+  const int startup_target=lut1155?72:curve_startup?75+startup_offset*integer(config,"servo_sign",-1,1):75;
   if(curve_startup) {
     const int sign=integer(config,"servo_sign",-1,1);
     ensure(sign!=0 && std::abs(wheel_angle(startup_target,sign)-std::atan(.25/arc_radius))<((o.ground_arc_r1||o.ground_arc_r08)?.006:.001),
@@ -261,7 +265,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   copy_file(o.model,o.output+"/initial.model");
   copy_file(o.settings,o.output+"/settings.txt");
-  if(speed020)write_numbers(o.output+"/effective_settings.txt","NMPC_HARDWARE_V1",config);
+  if(speed020) {
+    auto effective=config;
+    if(lut1155) {
+      effective.at("input_lower")[1]=session.steering_min();
+      effective.at("input_upper")[1]=session.steering_max();
+    }
+    write_numbers(o.output+"/effective_settings.txt","NMPC_HARDWARE_V1",effective);
+  }
   copy_file(o.reference,o.output+"/reference.csv");
   const char *source=o.tracking_ground_test?"ground_encoder_imu_odometry":
       o.ground_rehearsal?"synthetic_ground_pty":bench?"raised_wheel_encoder":
@@ -454,6 +465,8 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     ++rx_timing_count;
   };
   auto emit=[&](const std::string &action,double speed,int servo) {
+    ensure(!lut1155 || action!="RUN" || (servo>=46 && servo<=105),
+           "V1155A RUN outside calibrated range");
     ensure(!neutral_only_test || (speed==0 && servo==75),
            "Neutral preflight refuses non-neutral command");
     ensure(!hil || (std::isfinite(speed) && speed>=0 && speed<=.15 &&
@@ -706,11 +719,14 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       bench_peak_count=std::max(bench_peak_count,std::abs(bench_count_speed(t)));
       const bool steering_phase=allow_steering&&wire==WirePhase::Active&&
           (flow.phase()==TrackingPhase::Tracking||flow.phase()==TrackingPhase::Stop||
-           (curve_startup&&flow.phase()==TrackingPhase::Start));
+           ((curve_startup||lut1155)&&flow.phase()==TrackingPhase::Start));
       const bool ground_moving=ground&&wire==WirePhase::Active&&
           (flow.phase()==TrackingPhase::Start||flow.phase()==TrackingPhase::Tracking||
            flow.phase()==TrackingPhase::Stop||flow.phase()==TrackingPhase::Stopped);
-      if(curve_startup&&wire==WirePhase::Active&&flow.phase()==TrackingPhase::Start&&
+      if(lut1155 && steering_phase && t.servo_deg<46) {
+        bench_guard_detail="servo_range";fail("bench_speed_count_or_output_guard");return;
+      }
+      if((curve_startup||lut1155)&&wire==WirePhase::Active&&flow.phase()==TrackingPhase::Start&&
          (t.servo_deg<std::min(75,startup_target)||t.servo_deg>std::max(75,startup_target))) {
         bench_guard_detail="startup_servo_range";fail("bench_speed_count_or_output_guard");return;
       }
@@ -1486,6 +1502,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   if(full_route)summary<<"tracking_corridor_limit_m="<<corridor_limit(corridor)
                        <<"\nhse2_peak_accepted_cte_m="<<peak_hse_cte<<'\n';
+  summary<<"servo_mapping="<<(lut1155?"V1155A":"legacy")<<"\n";
   summary<<"state_estimator="<<(hse_control?"hse2":o.estimator.c_str())
          <<"\nrear_to_cg_m="<<guard_vehicle[5]
          <<"\nimu_offset_x_m="<<GroundEstimator::imu_x
@@ -1512,7 +1529,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
          <<"\ntracking_steering_increment_rad="<<config.at("du_upper").at(1)
          <<"\nground_measured_limit_mps="<<(speed020?speed020_measured_max:bench_measured_max)
          <<"\ntracking_speed_floor_mps="<<tracking_floor
-         <<"\ntracking_servo_min="<<(allow_steering?ground_servo_min(wide,servo25,servo30):75)
+         <<"\ntracking_servo_min="<<(lut1155?46:allow_steering?ground_servo_min(wide,servo25,servo30):75)
          <<"\ntracking_servo_max="<<(allow_steering?ground_servo_max(wide,servo25,servo30):75)
          <<"\ntracking_steering_command_cap_deg="<<(allow_steering?std::abs(wheel_angle(ground_servo_max(wide,servo25,servo30)))*180/pi:0.)
          <<"\nground_short_route="<<short_route

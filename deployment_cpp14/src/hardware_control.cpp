@@ -26,6 +26,20 @@ double wheel_angle(int servo, int sign) {
   double d = poly(servo - 75);
   return sign * std::copysign(std::min(std::abs(d), 22.835397), d) * pi / 180;
 }
+double calibrated_angle(int servo, const HardwareLimits &l) {
+  if (!l.lut1155) return wheel_angle(servo, l.servo_sign);
+  check(l.servo_sign == -1 && servo >= 45 && servo <= 105, "Invalid V1155A sign or servo");
+  // AprilTag A, 2026-12-30. Interpolate tan(delta), positive left.
+  // Retain the measured 45 knot for interpolation only. Its magnitude
+  // exceeds the existing steering cap and it cannot be selected for RUN.
+  static constexpr double tangent[] = {
+      .4238548,.3532647,.2682347,.1731373,.0868668,.0217429,-.0346928,
+      -.1089632,-.1921328,-.2741823,-.3394150,-.3822139,-.4179573};
+  if (servo == 72) return 0.; // nearest integer to the fitted zero
+  const int j = std::min(11,(servo-45)/5);
+  const double f = (servo-45-5*j)/5.;
+  return std::atan(tangent[j]+f*(tangent[j+1]-tangent[j]));
+}
 HardwareCommand hardware_command(double vx, double a, double delta, double dt,
                                  double drag, const HardwareLimits &l,
                                  double steering_lower, double steering_upper) {
@@ -46,7 +60,7 @@ HardwareCommand hardware_command(double vx, double a, double delta, double dt,
   // Select only feasible integer commands; nearest rounding alone can exceed
   // a reduced physical limit (e.g. 5.5 degrees -> servo offset6).
   for (int candidate = 45; candidate <= 105; candidate++) {
-    double actual = wheel_angle(candidate, l.servo_sign);
+    double actual = calibrated_angle(candidate, l);
     if (std::abs(actual) > l.max_steering + 1e-12 ||
         actual < steering_lower - 1e-10 || actual > steering_upper + 1e-10)
       continue;
@@ -62,7 +76,7 @@ HardwareCommand hardware_command(double vx, double a, double delta, double dt,
   speed = std::round(speed * 1e6) / 1e6;
   if (speed > l.max_speed)
     speed = std::floor(l.max_speed * 1e6) / 1e6;
-  return {speed, wheel_angle(servo, l.servo_sign), servo,
+  return {speed, calibrated_angle(servo, l), servo,
           std::abs(speed - wanted) > 1e-6 || std::abs(d - delta) > 1e-10};
 }
 std::string checked_frame(const std::string &payload) {

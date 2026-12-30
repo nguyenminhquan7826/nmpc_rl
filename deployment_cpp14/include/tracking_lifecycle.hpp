@@ -85,7 +85,7 @@ public:
       : floor_(floor), ceiling_(ceiling), target_(target),
         increment_(increment), ts_(ts),initial_request_(initial_request),allow_stop_recoil_(allow_stop_recoil),
         startup_servo_target_(startup_servo_target) {
-    if(startup_servo_target_!=75&&startup_servo_target_!=65&&startup_servo_target_!=85&&
+    if(startup_servo_target_!=72&&startup_servo_target_!=75&&startup_servo_target_!=65&&startup_servo_target_!=85&&
        startup_servo_target_!=60&&startup_servo_target_!=90&&
         startup_servo_target_!=55&&startup_servo_target_!=95)
       throw std::invalid_argument("Invalid bounded startup steering target");

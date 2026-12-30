@@ -17,6 +17,17 @@ route=${1:-A}
 mode=${2:-fixed}
 case "$route" in A|B|D) ref=$route;; C) ref=C-extended;; *) echo "Expected A B C D"; exit 2;; esac
 case "$mode" in fixed|actor_adapt|critic_adapt|full_adapt) ;; *) echo "Unknown mode"; exit 2;; esac
+if [[ "$route" == A ]]; then
+    if [[ -z ${NMPC_HSE2_CTE_X2:-} ]]; then
+        stamp="build/hse2_1155a_${mode}_pty.sha256"
+        prefix=V1155A_HSE2
+    else
+        prefix=V1155A_CTE10_HSE2
+    fi
+    echo "V1155A A only: static steering LUT, RUN center 72, STOP/ARM 75. Check linkage before enabling drive."
+else
+    echo "Legacy steering on routes B-D"
+fi
 source tools/hse2_manifest.sh
 hse2_verified "$stamp" || { echo "Run bash tools/check_hse2.sh --pty-x2 for the trial or --pty for standard runs"; exit 2; }
 python3 tools/restore_v11.py --check

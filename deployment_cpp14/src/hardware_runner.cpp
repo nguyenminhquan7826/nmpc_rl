@@ -676,7 +676,8 @@ int main(int argc, char **argv) {
         o.ground_vref020 && !o.tracking_ground_test &&
         !o.tracking_raised_bench && !o.drive &&
         o.device.compare(0,9,"/dev/pts/")==0) ||
-        o.confirm_adaptive_ground), o.estimator!="legacy");
+        o.confirm_adaptive_ground), o.estimator!="legacy",
+        hse_mode && o.ground_figure_eight && !o.ground_compact_route);
     if (o.tracking_pty_test || o.tracking_neutral_preflight || o.tracking_raised_bench || o.tracking_ground_test)
       return run_tracking_pty(o,session,path,config);
     const double measured_speed_limit = scalar(config, "max_speed");

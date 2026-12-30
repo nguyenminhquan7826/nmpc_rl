@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (root/name).write_text(data)
     marks = [build/m for m in ("hse2_pty.sha256", "hse2_hardware_pty.sha256")]
     marks.extend(build/f"hse2_x2_{mode}_pty.sha256" for mode in MODES)
+    marks.extend(build/f"hse2_1155a_{mode}_pty.sha256" for mode in MODES)
     for m in marks:
         m.write_text("marker")
     apply_models(root, baseline, build)
