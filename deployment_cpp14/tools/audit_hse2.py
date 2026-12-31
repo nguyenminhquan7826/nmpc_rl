@@ -87,7 +87,8 @@ def audit(path, hardware=False):
     tag=meta.get('hse2_geometry_tag_origin','0')=='1'
     require(not tag or geometry,'invalid geometry metadata')
     if geometry:
-        require(meta['mode']=='fixed' and meta['ground_figure_eight']=='1' and
+        require(meta['mode'] in ('fixed','actor_adapt','critic_adapt','full_adapt') and
+                meta['ground_figure_eight']=='1' and float(meta['tracking_corridor_limit_m'])==.05 and
                 float(meta['hse2_geometry_scale'])==.97357684 and
                 float(meta['hse2_geometry_turn_m'])==-.02229945 and
                 tag==hardware,'invalid geometry configuration')
@@ -160,6 +161,14 @@ def audit(path, hardware=False):
     require(control and meta['reason']=='completed' and all(meta[k]=='1' for k in
             ['route_goal_reached','stop_ack','stationary_confirmed']) and
             meta['tracking_missed_slots']=='0' and meta['active_invalid_tel']=='0','incomplete or faulty run')
+    if geometry:
+        mode=meta['mode']
+        actor=int(meta['actor_updates'])
+        critic=int(meta['critic_updates'])
+        steps=int(meta['tracking_transitions'])
+        require(steps>0 and (actor>0 if mode in ('actor_adapt','full_adapt') else actor==0)
+                and critic==(steps if mode in ('critic_adapt','full_adapt') else 0),
+                'geometry controller learning evidence mismatch')
 
 
 if __name__=='__main__':

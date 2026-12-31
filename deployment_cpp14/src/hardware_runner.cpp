@@ -635,8 +635,8 @@ int main(int argc, char **argv) {
            "HSE2 hardware confirmation requires NMPC_HSE2=hardware");
     if(const char *geometry=std::getenv("NMPC_HSE2_GEOMETRY")){
       ensure(std::string(geometry)=="1" && hse_mode && o.ground_figure_eight &&
-             !o.ground_compact_route && o.mode=="fixed" && !std::getenv("NMPC_HSE2_CTE_X2"),
-             "V1155D geometry trial requires HSE2 Fixed A and standard guards");
+             !o.ground_compact_route && !std::getenv("NMPC_HSE2_CTE_X2"),
+             "V1155D geometry trial requires HSE2 route A and standard guards");
     }
     if (hse_mode) {
       ensure(hse2_transport_allowed(hse_mode,o.ground_rehearsal,o.tracking_pty_test,

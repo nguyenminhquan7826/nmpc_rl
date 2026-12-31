@@ -5,7 +5,18 @@ cd "$(dirname "$0")/.."
 unset NMPC_V111_SCALE NMPC_V112_SHADOW NMPC_V113_SHADOW HARDWARE_RUNNER REPLAY_GROUND NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 unset NMPC_HSE2_CTE_X2 NMPC_HSE2_GEOMETRY
-rm -f build/hse2_geometry_fixed_pty.sha256
+geometry_modes=(fixed actor_adapt critic_adapt full_adapt)
+if [[ ${1:-} == --pty-geometry ]]; then
+  if (( $# > 2 )); then echo "Usage: $0 --pty-geometry [mode]"; exit 2; fi
+  if (( $# == 2 )); then
+    case "$2" in fixed|actor_adapt|critic_adapt|full_adapt) geometry_modes=("$2");;
+      *) echo "Unknown geometry mode: $2"; exit 2;;
+    esac
+  fi
+fi
+for mode in "${geometry_modes[@]}"; do
+  rm -f "build/hse2_geometry_${mode}_pty.sha256"
+done
 rm -f build/hse2_1155a_{fixed,actor_adapt,critic_adapt,full_adapt}_pty.sha256
 rm -f build/hse2_x2_{fixed,actor_adapt,critic_adapt,full_adapt}_pty.sha256 build/hse2_x2_pty.sha256 build/hse2_pty.sha256 build/hse2_hardware_pty.sha256
 source tools/hse2_manifest.sh
@@ -60,10 +71,12 @@ fi
 if [[ ${1:-} == --pty-geometry ]]; then
   python3 tools/single_hse2.py --geometry
   before=$(hse2_digest)
-  NMPC_HSE2_GEOMETRY=1 python3 tools/pty_hse2.py --mode fixed
-  python3 tools/restore_v11.py --check
-  after=$(hse2_digest)
-  [[ "$before" == "$after" ]] || { echo "Inputs changed during geometry PTY"; exit 1; }
-  printf '%s\n' "$after" > build/hse2_geometry_fixed_pty.sha256
-  echo "PASS V1155D geometry Fixed A PTY"
+  for mode in "${geometry_modes[@]}"; do
+    NMPC_HSE2_GEOMETRY=1 python3 tools/pty_hse2.py --mode "$mode"
+    python3 tools/restore_v11.py --check
+    after=$(hse2_digest)
+    [[ "$before" == "$after" ]] || { echo "Inputs changed during geometry PTY"; exit 1; }
+    printf '%s\n' "$after" > "build/hse2_geometry_${mode}_pty.sha256"
+    echo "PASS V1155D geometry A $mode PTY"
+  done
 fi

@@ -8,7 +8,7 @@ prefix=V1154_HSE2
 geometry=0
 if [[ ${1:-} == --geometry ]]; then
     shift
-    [[ ${1:-} == A && ${2:-} == fixed ]] || { echo "Geometry trial requires A fixed"; exit 2; }
+    [[ ${1:-} == A && -n ${2:-} ]] || { echo "Geometry trial requires A and an explicit mode"; exit 2; }
     geometry=1
 fi
 if [[ ${1:-} == --cte-x2 ]]; then
@@ -35,13 +35,13 @@ else
     echo "Legacy steering on routes B-D"
 fi
 if (( geometry )); then
-    stamp=build/hse2_geometry_fixed_pty.sha256
+    stamp="build/hse2_geometry_${mode}_pty.sha256"
     prefix=V1155D_HSE2
     export NMPC_HSE2_GEOMETRY=1
     echo "Experimental V1155C XY/travel calibration, standard safety limits. Input raw tag centre."
 fi
 source tools/hse2_manifest.sh
-hse2_verified "$stamp" || { echo "Run bash tools/check_hse2.sh --pty-geometry for geometry, --pty-x2 for CTE trial or --pty for standard runs"; exit 2; }
+hse2_verified "$stamp" || { echo "Run bash tools/check_hse2.sh --pty-geometry $mode for geometry, --pty-x2 for CTE trial or --pty for standard runs"; exit 2; }
 python3 tools/restore_v11.py --check
 unset NMPC_V112_SHADOW NMPC_V113_SHADOW NMPC_V111_SCALE NMPC_V111_BIAS NMPC_V114E NMPC_V113_YAW_TEST START_POSE HARDWARE_RUNNER REPLAY_GROUND NMPC_HSE2
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 NMPC_PROFILE=V11 STATE_ESTIMATOR=cg

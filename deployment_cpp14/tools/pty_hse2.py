@@ -22,8 +22,8 @@ def main():
     args=parser.parse_args()
     mode,capture=args.mode,args.capture
     geometry=os.getenv("NMPC_HSE2_GEOMETRY")=="1"
-    if geometry and (capture or mode!="fixed" or os.getenv("NMPC_HSE2_CTE_X2")):
-        parser.error("Geometry requires standard Fixed A")
+    if geometry and (capture or os.getenv("NMPC_HSE2_CTE_X2")):
+        parser.error("Geometry requires standard route A, not capture or CTE x2")
     if capture and (mode!="fixed" or os.getenv("NMPC_HSE2_CTE_X2")):
         parser.error("Capture requires standard Fixed A")
     if capture:
