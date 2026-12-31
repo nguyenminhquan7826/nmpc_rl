@@ -12,6 +12,26 @@ struct HseCalibration {
   static constexpr double heading=1.014;
   static constexpr double lever=.11;
 };
+// V1155C is a deterministic output calibration, not a second EKF.
+// Keep the original EKF speed, bias, yaw and covariance unchanged.
+// Correct position and signed travel consistently for route supervision.
+struct HseGeometry {
+  static constexpr double scale=.97357684;
+  static constexpr double turn=-.02229945;
+  static constexpr double tag=.100;
+};
+inline Pose hse_geometry_pose(Pose p,const Pose& initial,bool tag_origin) {
+  const double c=std::cos(p.yaw),s=std::sin(p.yaw);
+  const double c0=std::cos(initial.yaw),s0=std::sin(initial.yaw);
+  const double shift=tag_origin?HseCalibration::lever-HseGeometry::tag:0.;
+  p.x+=(HseGeometry::scale-1)*(p.x-initial.x-HseCalibration::lever*(c-c0))
+       +HseGeometry::turn*(s-s0)+shift*c0;
+  p.y+=(HseGeometry::scale-1)*(p.y-initial.y-HseCalibration::lever*(s-s0))
+       +HseGeometry::turn*(c0-c)+shift*s0;
+  p.travel=initial.travel+HseGeometry::scale*(p.travel-initial.travel)
+           +HseGeometry::turn*(p.yaw-initial.yaw);
+  return p;
+}
 class Hse2 {
   using V=std::array<double,6>;
   using M=std::array<V,6>;
@@ -19,6 +39,8 @@ class Hse2 {
   M P{};
   Telemetry last{};
   double origin=0;
+  Pose initial_pose{};
+  const bool geometry, tag_origin;
   bool active=false;
   unsigned quiet=0;
   std::array<int32_t,4> ticks{};
@@ -71,6 +93,8 @@ class Hse2 {
     for(int i=0;i<6;i++)for(int j=0;j<6;j++) P[i][j]+=ph[i]*ph[j]*sd*sd/(S*S);
   }
 public:
+  explicit Hse2(bool geometry_enabled=false,bool manual_tag_origin=false)
+      : geometry(geometry_enabled),tag_origin(manual_tag_origin) {}
   unsigned rows=0, rejected=0, zero_rows=0;
   bool rest=false;
   double speed=0,bias=0,filtered_v=0;
@@ -86,6 +110,7 @@ public:
     if(!rows){
       origin=raw.yaw;
       x={{raw.x-HseCalibration::lever*std::cos(origin),raw.y-HseCalibration::lever*std::sin(origin),origin,0,0,0}};
+      initial_pose=raw;initial_pose.travel*=HseCalibration::encoder;
       V sd{{.005,.005,.008,.01,.01,.003}};
       for(int i=0;i<6;i++)P[i][i]=sd[i]*sd[i];
       active=t.pwm!=0||std::abs(t.speed)>=1e-6;
@@ -115,6 +140,7 @@ public:
     for(int i=0;i<6;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0)return false;
     pose=raw;pose.travel*=HseCalibration::encoder;pose.x=x[0]+HseCalibration::lever*std::cos(x[2]);pose.y=x[1]+HseCalibration::lever*std::sin(x[2]);
     pose.yaw=x[2];pose.r=x[4];pose.vy=HseCalibration::lever*x[4];bias=x[5];filtered_v=x[3];
+    if(geometry)pose=hse_geometry_pose(pose,initial_pose,tag_origin);
     return true;
   }
 };

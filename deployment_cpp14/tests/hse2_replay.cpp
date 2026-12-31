@@ -8,8 +8,10 @@ int main(int argc,char**argv){
              <<" "<<HseCalibration::heading<<" "<<HseCalibration::lever<<"\n";
     return 0;
   }
-  if(argc!=1)return 1;
-  Hse2 filter;
+  const bool geometry=argc>=2&&std::string(argv[1])=="--geometry";
+  const bool tag=argc==3&&std::string(argv[2])=="--tag-origin";
+  if(argc!=1 && (!geometry || (argc!=2&&!tag)))return 1;
+  Hse2 filter(geometry,tag);
   Telemetry t{};
   Pose p{};
   std::cout<<std::setprecision(17);

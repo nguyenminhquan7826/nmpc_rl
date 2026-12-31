@@ -209,7 +209,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(cte_trial) std::cerr<<"EXPERIMENT A "<<o.mode<<": tracking corridor 0.10 m, yaw and goal unchanged\n";
   double peak_hse_cte=0;
   Hse2ClockCheck hse_clock;
-  Hse2 hse;
+  const bool geometry=std::getenv("NMPC_HSE2_GEOMETRY")!=nullptr;
+  Hse2 hse(geometry,geometry && o.manual_start);
+  Pose guard_origin{}, calibrated_guard{}, calibrated_kin{};
+  bool guard_origin_set=false;
+  auto guard_pose=[&](const Pose& p){return geometry?hse_geometry_pose(p,guard_origin,o.manual_start):p;};
   bool hse_valid=true;
   DeferredCsv hse_log, hse_diag;
   bool hse_inside=true;
@@ -232,6 +236,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     for(auto c:{"r","yaw","v","zero","bias"})hse_diag<<",innovation_"<<c<<",variance_"<<c;
     for(int i=0;i<6;++i)for(int j=i;j<6;++j)hse_diag<<",P"<<i<<j;
     hse_diag<<'\n';
+    if(geometry)std::cerr<<"V1155D geometry: live XY/travel calibration; independent calibrated CG guard; legacy speed retained\n";
     std::cerr<<"HSE2 "<<hse_mode<<" | 120 ms | encoder 0.973 | heading 1.014 | NMPC speed HSE2\n";
   }
   HeadingTrial heading113;
@@ -785,6 +790,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     if (accepted_sample && !observer.update(t,measurement,wire==WirePhase::WaitHealthy)) {
       fail("ground_estimator_invalid");return;
     }
+    if(accepted_sample && geometry){
+      if(!guard_origin_set){guard_origin=observer.pose();guard_origin_set=true;}
+      calibrated_guard=guard_pose(observer.pose());
+      calibrated_kin=guard_pose(observer.kinematic());
+    }
     if(hse_control && accepted_sample && hse_valid) {
         const auto start=now();
         hse_valid=hse.update(t,raw_pose);
@@ -792,7 +802,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         const double us=(pt.filter-start)*1e6;
         if(!hse_valid){ fail("hse2_bad_sample");return; }
         const auto &v=hse.pose;
-        const auto &old=observer.pose();
+        const auto &old=geometry?calibrated_guard:observer.pose();
         hse_log<<t.sequence<<','<<received<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
           <<','<<t.enc_sequence<<','<<t.imu_sequence<<','<<t.read_start_ms<<','<<t.read_end_ms
           <<','<<t.total_ticks<<','<<t.pwm<<','<<t.servo_deg<<','<<t.flags<<','<<t.calibration
@@ -867,7 +877,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
           <<','<<observed.yaw<<','<<t.speed<<','<<observed.r<<','<<t.servo_deg
           <<','<<t.pwm<<','<<t.total_ticks<<','<<observed.vy
           <<','<<raw_pose.x<<','<<raw_pose.y<<','<<raw_pose.yaw<<','<<raw_pose.r
-          <<','<<observer.kinematic().x<<','<<observer.kinematic().y
+          <<','<<(geometry?calibrated_kin:observer.kinematic()).x<<','<<(geometry?calibrated_kin:observer.kinematic()).y
           <<','<<observer.ax()<<','<<observer.ay()<<'\n';
     if (!accepted_sample) {
       if(use_v80) estimator.clear();
@@ -948,12 +958,12 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
     // v40/v80 remain raw safety checks. Never feed them to HSE2 or mix into NMPC.
     if(hse_control)model_vx=hse.filtered_v;
     last_sample=full_route?received:now();
-    const auto &pose=observer.pose();
+    const auto &pose=geometry?calibrated_guard:observer.pose();
     if(full_route) {
       CorridorEvidence primary,kin;
       const bool ok=ground_reference_pose_ok(guard_path,pose,full_progress,full_cte,&primary,corridor);
       if(!ok || (o.estimator!="legacy" && !ground_reference_pose_ok(
-             guard_path,observer.kinematic(),cg_progress,cg_cte,&kin,corridor))) {
+             guard_path,geometry?calibrated_kin:observer.kinematic(),cg_progress,cg_cte,&kin,corridor))) {
         const double fault_time=now();
         fail("ground_odometry_envelope"); // Send STOP before writing diagnostics.
         const auto &hit=ok?kin:primary;
@@ -1319,7 +1329,7 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       if (flow.phase()==TrackingPhase::Fault) {fail(flow.reason());continue;}
       if (flow.finished() && flow.phase()==TrackingPhase::Tracking) {
         if(full_route) {
-          const auto &p=observer.pose();
+          const auto &p=geometry?calibrated_guard:observer.pose();
           const auto &goal=path.rows().back().state;
           goal_check.checked=true;
           goal_check.controller_reached=session.reached()||flow.proposal().reached;
@@ -1491,6 +1501,10 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
       summary<<"hse2_mode="<<hse_mode<<"\nhse2_valid="<<(hse.rows&&hse_valid&&bool(hse_log))
              <<"\nhse2_rows="<<hse.rows<<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
              <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=HSE2\n"
+             <<"hse2_geometry="<<(geometry?"V1155C":"off")<<"\n"
+             <<"hse2_geometry_tag_origin="<<(geometry&&o.manual_start)<<"\n"
+             <<"hse2_geometry_scale="<<std::setprecision(12)<<(geometry?HseGeometry::scale:1.)<<"\n"
+             <<"hse2_geometry_turn_m="<<(geometry?HseGeometry::turn:0.)<<"\n"
              <<"hse2_hardware="<<hse_hardware<<"\nhse2_clock_screen="<<hse_clock.ready
              <<"\nhse2_clock_samples="<<hse_clock.samples<<"\nhse2_clock_ppm="<<hse_clock.ppm<<"\n";
     }

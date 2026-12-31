@@ -1,9 +1,9 @@
 # Sourced from deployment_cpp14. Require the full list even for old two-file stamps.
 hse2_digest() {
-  sha256sum include/{hardware_control,hardware_session,tracking_lifecycle}.hpp \
+  sha256sum include/{hardware_control,hardware_session,tracking_lifecycle,hse2,hse2_goal,hse2_hardware,tracking_bench_guard}.hpp \
     src/{hardware_runner,hardware_session,hardware_control}.cpp src/tracking_pty_test.inc \
-    tools/{hse2_manifest,check_hse2,run_hse2_hardware}.sh tools/pty_hse2.py \
-    tests/test_servo1155.cpp build/hardware_runner build/hse2_replay \
+    tools/{hse2_manifest,check_hse2,run_hse2_hardware,run_open_racing}.sh tools/{pty_hse2,audit_hse2,single_hse2}.py \
+    tests/test_servo1155.cpp tests/hse2_replay.cpp tests/test_tracking_pty.py build/hardware_runner build/hse2_replay \
     tools/controller_config.py tools/restore_v11.py include/v11_config.generated.hpp \
     models/V11_{fixed,actor_adapt,critic_adapt,full_adapt}.model
 }

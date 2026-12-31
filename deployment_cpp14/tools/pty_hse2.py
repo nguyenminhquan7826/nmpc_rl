@@ -21,6 +21,9 @@ def main():
     parser.add_argument("--capture",action="store_true")
     args=parser.parse_args()
     mode,capture=args.mode,args.capture
+    geometry=os.getenv("NMPC_HSE2_GEOMETRY")=="1"
+    if geometry and (capture or mode!="fixed" or os.getenv("NMPC_HSE2_CTE_X2")):
+        parser.error("Geometry requires standard Fixed A")
     if capture and (mode!="fixed" or os.getenv("NMPC_HSE2_CTE_X2")):
         parser.error("Capture requires standard Fixed A")
     if capture:
@@ -54,6 +57,8 @@ def main():
         raise
     if not capture:
         meta=dict(line.split("=",1) for line in (out/mode/"summary.txt").read_text().splitlines())
+        if meta.get("hse2_geometry","off") != ("V1155C" if geometry else "off"):
+            raise RuntimeError("incorrect geometry trial")
         if meta["mode"] != mode:
             raise RuntimeError("Incorrect controller mode")
         if meta.get("servo_mapping")!="V1155A" or meta["startup_servo_target"]!="72":

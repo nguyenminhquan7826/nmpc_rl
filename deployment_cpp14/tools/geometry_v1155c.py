@@ -25,6 +25,8 @@ def analyze(folder, camera=None, out=None):
     if any(meta.get(k)!=v for k,v in dict(initial_pose_source='manual',state_estimator='hse2',
                                          ground_figure_eight='1',hse2_valid='1').items()):
         raise ValueError('Expected manual HSE2 figure eight')
+    if meta.get('hse2_geometry','off') != 'off':
+        raise ValueError('Live geometry already active; do not apply the calibration twice')
     h = read(folder/'hse2.csv')
     u = h['host_s']
     if len(u)<2 or not np.all(np.diff(u)>0) or np.any(np.diff(h['seq'])%2**32!=1):

@@ -295,6 +295,11 @@ class TrackingPTY(unittest.TestCase):
       rear.append(rear[-1]+dx*math.cos(h+turn/2)+dy*math.sin(h+turn/2))
      route_k=[(body[min(i+1,len(body)-1)]-body[max(i-1,0)])/
               (rear[min(i+1,len(body)-1)]-rear[max(i-1,0)]) for i in range(len(body))]
+     # Inverse of the hypothesized V1155C odometry bias. The prescribed
+     # truth path is unchanged; encoder travel is biased before TEL generation.
+     if single and os.environ.get('NMPC_HSE2_GEOMETRY')=='1':
+      rear=[(d+.02229945*(h-body[0]))/.97357684 for d,h in zip(rear,body)]
+      self.assertTrue(all(b>a for a,b in zip(rear,rear[1:])))
      route_yaw,route_s=body,rear
     def interp(values,s):
      i=max(0,min(len(route_s)-2,bisect.bisect_right(route_s,s)-1))

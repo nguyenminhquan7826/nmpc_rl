@@ -11,7 +11,7 @@ def settings():
     return tuple(map(float,subprocess.check_output(
         [ROOT/'build/hse2_replay','--calibration'],text=True).split()))
 
-def synthetic(path):
+def synthetic(path, geometry=False):
     nominal,k,heading,lr=settings()
     with path.open() as f:
         pts=list(csv.DictReader(f))
@@ -24,6 +24,11 @@ def synthetic(path):
         turn=2*math.atan2(dy*math.cos(h)-dx*math.sin(h),2*lr+dx*math.cos(h)+dy*math.sin(h))
         yaw.append(h+turn)
         rear.append(rear[-1]+dx*math.cos(h+turn/2)+dy*math.sin(h+turn/2))
+    # Geometry trial: synthesize biased encoder travel from known rear travel
+    # and body yaw. Pose truth and speed limits remain independent of HSE2.
+    if geometry:
+        rear=[(d+.02229945*(h-yaw[0]))/.97357684 for d,h in zip(rear,yaw)]
+        require(all(b>a for a,b in zip(rear,rear[1:])), 'invalid inverse geometry')
     rows=[]
     truth=[]
     prev=yaw[0]
@@ -41,10 +46,10 @@ def synthetic(path):
         rows.append([i,t,t-2,ticks,int(i>15),(ticks-prev_ticks)*nominal/.04,
                      *truth[0][:2],yaw[0]+(h-yaw[0])/heading,(h-prev)/.04])
         prev,prev_ticks=h,ticks
-    out=replay(rows)
+    out=replay(rows,geometry=geometry)
     e=[math.hypot(x-a,y-b) for (x,y,*_), (a,b,h) in zip(out,truth)]
     # Time-aligned Euclidean error, stricter than distance to the polyline.
-    print(path.stem,len(rows),'max position mm',round(max(e)*1000,3),
+    print(path.stem,'geometry' if geometry else 'legacy',len(rows),'max position mm',round(max(e)*1000,3),
           'max yaw rad',round(max(abs(o[2]-p[2]) for o,p in zip(out,truth)),5))
     require(max(e)<.05 and max(abs(o[2]-p[2]) for o,p in zip(out,truth))<.15,'synthetic mismatch')
 
@@ -69,6 +74,9 @@ if __name__=='__main__':
         require([p.name[0] for p in paths]==list('ABCD'),'missing references')
         for path in paths:
             synthetic(path)
+    elif sys.argv[1:]==['--geometry']:
+        (path,)=sorted((ROOT/'examples/compact_refs_420x240_footprint_extended/references').glob('A_*.csv'))
+        synthetic(path,geometry=True)
     else:
         for name in sys.argv[1:]:
             process(Path(name))

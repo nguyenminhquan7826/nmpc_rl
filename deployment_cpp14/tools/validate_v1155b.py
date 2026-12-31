@@ -26,6 +26,9 @@ def read(path):
 
 
 def compare(folder, camera, out=None, shift=0.):
+    meta=dict(line.split('=',1) for line in (folder/'summary.txt').read_text().splitlines() if '=' in line)
+    if meta.get('hse2_geometry','off') != 'off':
+        raise ValueError('Live geometry already active; old shadow comparison would double-correct')
     h = read(folder/'hse2.csv')
     c = read(folder/'tracking_control.csv')
     a = read(camera)

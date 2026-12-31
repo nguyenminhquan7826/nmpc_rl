@@ -41,7 +41,7 @@ if (( $# > 5 )); then
     STATE_ESTIMATOR="${STATE_ESTIMATOR:-ekf}"
     [[ "$STATE_ESTIMATOR" != legacy ]] || { echo "Measured start requires cg or ekf" >&2; exit 2; }
     pose_csv=$(python3 - "$X0" "$Y0" "$YAW0" "$6" "$7" "$8" <<'PY'
-import math, sys
+import math, os, sys
 try:
     rx, ry, ra, x, y, a = map(float, sys.argv[1:])
 except ValueError:
@@ -53,6 +53,11 @@ px, py = x - .30, y
 dx, dy, da = 100*(rx-px), 100*(ry-py), (ra-a+180)%360-180
 if math.hypot(dx,dy)>3 or abs(da)>3:
     sys.exit(f"Reposition vehicle: ref minus measured {dx:.3f} cm, {dy:.3f} cm, {da:.3f} deg")
+if os.getenv("NMPC_HSE2_GEOMETRY") == "1":
+    # Keep original raw-tag preflight; also validate the corrected CG start.
+    cgx, cgy = px+.01*math.cos(math.radians(a)), py+.01*math.sin(math.radians(a))
+    if math.hypot(rx-cgx,ry-cgy)>.03:
+        sys.exit("Reposition vehicle: geometry-corrected CG start exceeds 3 cm")
 print(x,y,a,px,py,ra-da,dx,dy,da,sep=",")
 PY
     )

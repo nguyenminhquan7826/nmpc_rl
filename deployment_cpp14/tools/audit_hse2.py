@@ -14,9 +14,12 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def replay(rows, invalid=False):
+def replay(rows, invalid=False, geometry=False, tag=False):
     payload = ''.join(' '.join(map(str, row))+'\n' for row in rows)
-    result = subprocess.run([ROOT/'build/hse2_replay'], input=payload, text=True,
+    args = [ROOT/'build/hse2_replay']
+    if geometry:
+        args += ['--geometry'] + (['--tag-origin'] if tag else [])
+    result = subprocess.run(args, input=payload, text=True,
                             capture_output=True)
     if invalid:
         require(result.returncode == 2, 'bad input accepted')
@@ -50,6 +53,24 @@ def unit():
     require(rollover[-1][6]>0,'counter rollover')
     coast=[[i,1000+40*i,998+40*i,int(i>0),0,0,0,0,0,0] for i in range(25)]
     require(not any(r[5] for r in replay(coast)),'false bias calibration after motion')
+    # Compare live native position calibration with independently calculated
+    # V1155C projection. All other output channels must be bit-identical.
+    for tag in (False, True):
+        projected=replay(rows, geometry=True, tag=tag)
+        origin=out[0][2]
+        u0=complex(math.cos(origin),math.sin(origin))
+        rear0=complex(*out[0][:2])-.11*u0
+        for ref,actual in zip(out,projected):
+            h=ref[2]
+            u=complex(math.cos(h),math.sin(h))
+            pos=complex(*ref[:2])
+            rear=pos-.11*u
+            expected=pos+(.97357684-1)*(rear-rear0)-.02229945j*(u0-u)
+            if tag:
+                expected+=.01*u0
+            require(abs(complex(*actual[:2])-expected)<1e-12,'geometry projection mismatch')
+            require(actual[2:]==ref[2:],'geometry changed non-position channels')
+    print('PASS V1155C native projection, tag origin and unchanged velocity/yaw')
     print('PASS HSE2 turn, stationary bias, timing, sequence and gyro rejection')
 
 
@@ -62,7 +83,15 @@ def audit(path, hardware=False):
     live = read('hse2.csv')
     require(len(old)==len(live)==int(meta['hse2_rows']) and len(old)>1, 'sample count')
     keys = 'packet_seq enc_ms imu_ms reported_ticks reported_pwm physical_vx raw_x raw_y raw_yaw raw_r'.split()
-    out = replay([[r[k] for k in keys] for r in old])
+    geometry=meta.get('hse2_geometry','off')=='V1155C'
+    tag=meta.get('hse2_geometry_tag_origin','0')=='1'
+    require(not tag or geometry,'invalid geometry metadata')
+    if geometry:
+        require(meta['mode']=='fixed' and meta['ground_figure_eight']=='1' and
+                float(meta['hse2_geometry_scale'])==.97357684 and
+                float(meta['hse2_geometry_turn_m'])==-.02229945 and
+                tag==hardware,'invalid geometry configuration')
+    out = replay([[r[k] for k in keys] for r in old],geometry=geometry,tag=tag)
     errors, times, stamps = [], [], [0]
     for i,(a,b,c) in enumerate(zip(old,live,out)):
         require(a['packet_seq']==b['seq'] and a['enc_ms']==b['enc_ms'] and a['imu_ms']==b['imu_ms'], 'packet mismatch')
