@@ -448,9 +448,13 @@ class TrackingPTY(unittest.TestCase):
         previous_s=s
       if yaw_spike and armed and 'RUN' in actions and yaw_sent<yaw_samples and (not yaw015 or len(run_servos)>12):
        gyro=yaw_spike;yaw_sent+=1
+      # Reproduce real HSE TEL2 packet 8962: the IMU read may finish
+      # one millisecond after the encoder. Keep encoder cadence unchanged.
+      imu=ms+1 if single and seq%16==12 else ms-2
+      tx=max(ms,imu)
       before_write=time.monotonic()
-      os.write(master,wire(f'TEL,2,{seq},{ms},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
-       f'{servo},0,{seq},{ms-2},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7},{ms-2},10,5,0'))
+      os.write(master,wire(f'TEL,2,{seq},{tx},{seq},{ms},{total_ticks},{delta_ticks},{reported},'
+       f'{servo},0,{seq},{imu},0,0,{gyro},{heading},34,3,0,0,0,0,{ms-7 if imu<=ms else imu-7},{imu},10,5,0'))
       if stage31:sent_tel.append((seq,next_tel-period,before_write,time.monotonic()))
     out,err=proc.communicate(timeout=2)
     summary_path=p/'out/summary.txt'
@@ -458,6 +462,8 @@ class TrackingPTY(unittest.TestCase):
      self.fail(f"hardware_runner exited {proc.returncode} without summary.txt\nstderr: {err}\nstdout: {out}")
     summary=dict(l.split('=',1) for l in summary_path.read_text().splitlines())
     self.assertEqual(proc.returncode,2 if motion or corrupt_after_arm or yaw_fault or speed_fault or low_fault else 0,out+err+str(summary))
+    if single and full_route and proc.returncode==0:
+     self.assertGreater(int(summary['hse2_imu_newer_rows']),0)
     self.assertEqual(actions[:2],['STOP','ARM'])
     self.assertEqual(actions[-1],'STOP')
     self.assertEqual(actions.count('ARM'),1)

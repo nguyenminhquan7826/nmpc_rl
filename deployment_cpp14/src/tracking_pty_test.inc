@@ -215,6 +215,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   bool guard_origin_set=false;
   auto guard_pose=[&](const Pose& p){return geometry?hse_geometry_pose(p,guard_origin,o.manual_start):p;};
   bool hse_valid=true;
+  // At most one fault snapshot, held in memory until STOP supervision completes.
+  Telemetry hse_previous{},hse_fault_sample{};
+  Pose hse_fault_pose{};
+  double hse_fault_host=0;
+  bool hse_has_previous=false,hse_has_fault=false;
   DeferredCsv hse_log, hse_diag;
   bool hse_inside=true;
   double hse_progress=path.start(),hse_cte=0;
@@ -814,7 +819,11 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         hse_valid=hse.update(t,raw_pose);
         pt.filter=now();
         const double us=(pt.filter-start)*1e6;
-        if(!hse_valid){ fail("hse2_bad_sample");return; }
+        if(!hse_valid){
+          hse_has_fault=true;hse_fault_sample=t;hse_fault_pose=raw_pose;hse_fault_host=received;
+          fail("hse2_bad_sample");return;
+        }
+        hse_previous=t;hse_has_previous=true;
         const auto &v=hse.pose;
         const auto &old=geometry?calibrated_guard:observer.pose();
         hse_log<<t.sequence<<','<<received<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
@@ -1500,6 +1509,20 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
            <<"\nv1159_solver_qp_max_iter=100\n";
     csv_ok=csv_ok&&trace_ok;
   }
+  if(hse_has_fault){
+    std::ofstream detail(o.output+"/hse2_fault.csv");
+    detail<<std::setprecision(17)
+          <<"reason,host_s,seq,tx_ms,enc_ms,imu_ms,enc_seq,imu_seq,read_start_ms,read_end_ms,ticks,delta_ticks,pwm,servo,flags,calibration,gyro_dps,heading_deg,speed,raw_x,raw_y,raw_yaw,raw_r,raw_vx,raw_travel,raw_vy,previous_valid,previous_seq,previous_enc_ms,previous_imu_ms\n";
+    const auto &t=hse_fault_sample;const auto &p=hse_fault_pose;
+    detail<<hse.fault_reason<<','<<hse_fault_host<<','<<t.sequence<<','<<t.tx_ms<<','<<t.enc_ms<<','<<t.imu_ms
+          <<','<<t.enc_sequence<<','<<t.imu_sequence<<','<<t.read_start_ms<<','<<t.read_end_ms
+          <<','<<t.total_ticks<<','<<t.delta_ticks<<','<<t.pwm<<','<<t.servo_deg<<','<<t.flags<<','<<t.calibration
+          <<','<<t.gyro_dps<<','<<t.yaw_deg<<','<<t.speed<<','<<p.x<<','<<p.y<<','<<p.yaw<<','<<p.r
+          <<','<<p.vx<<','<<p.travel<<','<<p.vy<<','<<hse_has_previous<<','<<hse_previous.sequence
+          <<','<<hse_previous.enc_ms<<','<<hse_previous.imu_ms<<'\n';
+    detail.flush();
+    csv_ok=csv_ok&&bool(detail);
+  }
   for(auto f:{&states,&controls,&transitions,&velocity_log,&diag,&hse_log,&hse_diag})
     if(!f->finish())csv_ok=false;
   if(full_route){
@@ -1554,7 +1577,9 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(hse_env){
       hse_log.flush();
       summary<<"hse2_mode="<<hse_mode<<"\nhse2_valid="<<(hse.rows&&hse_valid&&bool(hse_log))
-             <<"\nhse2_rows="<<hse.rows<<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
+             <<"\nhse2_rows="<<hse.rows<<"\nhse2_imu_newer_rows="<<hse.imu_newer_rows
+             <<"\nhse2_fault_detail="<<hse.fault_reason<<"\nhse2_fault_packet="<<(hse_has_fault?hse_fault_sample.sequence:0)
+             <<"\nhse2_inside="<<hse_inside<<"\nhse2_zero_rows="<<hse.zero_rows
              <<"\nhse2_control="<<hse_control<<"\nhse2_control_speed=HSE2\n"
              <<"hse2_geometry="<<(geometry?"V1155C":"off")<<"\n"
              <<"hse2_geometry_tag_origin="<<(geometry&&o.manual_start)<<"\n"

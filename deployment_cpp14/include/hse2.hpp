@@ -32,6 +32,41 @@ inline Pose hse_geometry_pose(Pose p,const Pose& initial,bool tag_origin) {
            +HseGeometry::turn*(p.yaw-initial.yaw);
   return p;
 }
+// Modulo-32-bit signed difference, without implementation-defined casts or
+// a negative prediction interval. All permitted intervals are <= 200 ms.
+inline int64_t hse_signed_ms(uint32_t a,uint32_t b) {
+  const uint32_t d=a-b;
+  return d<=0x7fffffffU?int64_t(d):int64_t(d)-4294967296LL;
+}
+struct HseSampleTiming {
+  int64_t imu_offset=0; // imu timestamp minus encoder timestamp
+  uint32_t epoch=0, first_ms=0, second_ms=0;
+  bool imu_first=true;
+};
+// Retain the historical 50 ms IMU age limit. Accept only the observed
+// 1 ms forward skew; the upstream TEL2 age/read/sequence gates are unchanged.
+// The filter epoch is the later of the two measurements, not packet TX time.
+inline const char* hse_sample_timing(const Telemetry& t,const Telemetry& last,
+                                    bool initialized,HseSampleTiming& out) {
+  out=HseSampleTiming{};
+  out.imu_offset=hse_signed_ms(t.imu_ms,t.enc_ms);
+  if(out.imu_offset < -50 || out.imu_offset > 1)return "sensor_skew";
+  out.imu_first=out.imu_offset<=0;
+  out.epoch=out.imu_first?t.enc_ms:t.imu_ms;
+  if(!initialized)return nullptr;
+  if(t.sequence-last.sequence!=1)return "packet_sequence";
+  const auto de=hse_signed_ms(t.enc_ms,last.enc_ms);
+  const auto di=hse_signed_ms(t.imu_ms,last.imu_ms);
+  if(de<=0||de>200)return "encoder_interval";
+  if(di<=0||di>200)return "imu_interval";
+  const uint32_t last_epoch=hse_signed_ms(last.imu_ms,last.enc_ms)>0?last.imu_ms:last.enc_ms;
+  const uint32_t first=out.imu_first?t.imu_ms:t.enc_ms;
+  const auto d1=hse_signed_ms(first,last_epoch);
+  const auto d2=hse_signed_ms(out.epoch,first);
+  if(d1<0||d2<0||d1+d2<=0||d1+d2>200)return "measurement_order_or_gap";
+  out.first_ms=uint32_t(d1);out.second_ms=uint32_t(d2);
+  return nullptr;
+}
 class Hse2 {
   using V=std::array<double,6>;
   using M=std::array<V,6>;
@@ -95,17 +130,23 @@ class Hse2 {
 public:
   explicit Hse2(bool geometry_enabled=false,bool manual_tag_origin=false)
       : geometry(geometry_enabled),tag_origin(manual_tag_origin) {}
-  unsigned rows=0, rejected=0, zero_rows=0;
+  unsigned rows=0, rejected=0, zero_rows=0, imu_newer_rows=0;
+  const char* fault_reason="none";
   bool rest=false;
   double speed=0,bias=0,filtered_v=0;
   std::array<double,5> nis{}, innovation{}, variance{};
   const M& covariance() const {return P;}
   Pose pose{};
   bool update(const Telemetry& t,const Pose& raw){
-    // This filter expects HSE TEL2, with IMU timestamp at or before encoder.
-    // Unsigned deltas also accept the legitimate 32-bit rollover.
-    if(t.enc_ms-t.imu_ms>50 || (!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y))))return false;
-    if(!std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed))return false;
+    fault_reason="none";
+    HseSampleTiming timing;
+    if(const char* error=hse_sample_timing(t,last,rows!=0,timing)){
+      fault_reason=error;return false;
+    }
+    if((!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y)))||
+       !std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed)){
+      fault_reason="nonfinite_input";return false;
+    }
     nis.fill(-1);innovation.fill(0);variance.fill(-1);rejected=0;
     if(!rows){
       origin=raw.yaw;
@@ -115,32 +156,40 @@ public:
       for(int i=0;i<6;i++)P[i][i]=sd[i]*sd[i];
       active=t.pwm!=0||std::abs(t.speed)>=1e-6;
     } else {
-      uint32_t dt=t.enc_ms-last.enc_ms, ti=t.imu_ms-last.enc_ms;
-      if(dt==0||dt>200||ti>dt||t.imu_ms-last.imu_ms==0||
-         t.imu_ms-last.imu_ms>200||t.sequence-last.sequence!=1)return false;
       // PWM can be zero when coasting or in a PTY. Never relearn the
       // pre-start bias once motion has been observed.
       active=active||t.pwm!=0||t.total_ticks!=last.total_ticks||std::abs(t.speed)>=1e-6;
       quiet=(!active&&t.total_ticks==last.total_ticks&&std::abs(t.speed)<1e-6&&std::abs(raw.r)<.03)?quiet+1:0;
       rest=quiet>=10;
-      predict(.001*ti);
-      if(rest){
-        observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
-      }else observe(0,4,raw.r,.012,true);
-      if(rows%5==0)observe(1,2,origin+HseCalibration::heading*(raw.yaw-origin),.020);
-      predict(.001*(dt-ti));
-      const unsigned i=(rows-std::min(rows,3u))%4;
-      const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
-      const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
-      speed=dn*HseCalibration::nominal*HseCalibration::encoder/(.001*(t.enc_ms-times[i]));
-      observe(2,3,speed,rest?.001:.006);
+      // Apply observations at their own timestamp and propagate only forward.
+      // Preserve the previous gyro-before-encoder order for coincident samples.
+      auto imu_update=[&](){
+        if(rest){
+          observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
+        }else observe(0,4,raw.r,.012,true);
+        if(rows%5==0)observe(1,2,origin+HseCalibration::heading*(raw.yaw-origin),.020);
+      };
+      auto encoder_update=[&](){
+        const unsigned i=(rows-std::min(rows,3u))%4;
+        const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
+        const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
+        speed=dn*HseCalibration::nominal*HseCalibration::encoder/(.001*(t.enc_ms-times[i]));
+        observe(2,3,speed,rest?.001:.006);
+      };
+      predict(.001*timing.first_ms);
+      if(timing.imu_first)imu_update();else encoder_update();
+      predict(.001*timing.second_ms);
+      if(timing.imu_first)encoder_update();else imu_update();
     }
     ticks[rows%4]=t.total_ticks;times[rows%4]=t.enc_ms;
     last=t;++rows;
-    for(int i=0;i<6;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0)return false;
+    for(int i=0;i<6;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0){
+      fault_reason="nonfinite_state_or_covariance";return false;
+    }
     pose=raw;pose.travel*=HseCalibration::encoder;pose.x=x[0]+HseCalibration::lever*std::cos(x[2]);pose.y=x[1]+HseCalibration::lever*std::sin(x[2]);
     pose.yaw=x[2];pose.r=x[4];pose.vy=HseCalibration::lever*x[4];bias=x[5];filtered_v=x[3];
     if(geometry)pose=hse_geometry_pose(pose,initial_pose,tag_origin);
+    if(timing.imu_offset>0)++imu_newer_rows;
     return true;
   }
 };

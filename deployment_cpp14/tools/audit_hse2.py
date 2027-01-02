@@ -39,7 +39,7 @@ def unit():
     out = replay(rows)
     require(all(abs(a-b)<1e-10 for a,b in zip(out[-1],target)), 'golden turn')
     require(sum(r[5] for r in out)==6 and not any(r[4] for r in out), 'rest/gates')
-    for col,value in [(0,3),(1,1000),(2,1041),(2,990)]:
+    for col,value in [(0,3),(1,1000),(2,1042),(2,990)]:
         bad = rows[1].copy()
         bad[col] = value
         replay([rows[0],bad], invalid=True)
@@ -47,7 +47,8 @@ def unit():
     spike[-1] = 10
     require(replay([rows[0],spike])[-1][4]==1, 'gyro rejection')
     # Invalid first timestamp, counter rollover and a stop after unpowered motion.
-    replay([[0,100,101,0,0,0,1,2,0,0]],invalid=True)
+    replay([[0,100,102,0,0,0,1,2,0,0]],invalid=True)
+    require(len(replay([[0,100,101,0,0,0,1,2,0,0]]))==1, "observed forward skew")
     rollover=replay([[4294967295,4294967280,4294967278,2147483647,0,0,0,0,0,0],
                      [0,24,22,-2147483648,0,0,0,0,0,0]])
     require(rollover[-1][6]>0,'counter rollover')
@@ -94,6 +95,9 @@ def audit(path, hardware=False):
                 tag==hardware,'invalid geometry configuration')
     out = replay([[r[k] for k in keys] for r in old],geometry=geometry,tag=tag)
     errors, times, stamps = [], [], [0]
+    if 'hse2_imu_newer_rows' in meta:
+        count = sum((int(r['imu_ms'])-int(r['enc_ms']))%2**32==1 for r in live)
+        require(count==int(meta['hse2_imu_newer_rows']), 'asynchronous timestamp count mismatch')
     for i,(a,b,c) in enumerate(zip(old,live,out)):
         require(a['packet_seq']==b['seq'] and a['enc_ms']==b['enc_ms'] and a['imu_ms']==b['imu_ms'], 'packet mismatch')
         for k,v in zip('x y yaw bias reject rest v_filter r vy'.split(),c):

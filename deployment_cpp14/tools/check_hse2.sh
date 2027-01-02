@@ -24,6 +24,8 @@ python3 tools/restore_v11.py --check
 bash tools/check_v112.sh
 cmake --build build --target v1159_solver_probe -j2
 python3 v1159/test_v1159.py
+g++ -std=c++14 -O2 -Wall -Wextra -Iinclude tests/test_hse_async.cpp src/{hardware_control,telemetry}.cpp -o build/test_hse_async
+build/test_hse_async
 g++ -std=c++14 -O2 -Iinclude tests/test_servo1155.cpp src/{hardware_control,telemetry}.cpp -o build/test_servo1155
 build/test_servo1155
 

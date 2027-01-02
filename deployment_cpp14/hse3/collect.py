@@ -62,7 +62,7 @@ def replay_folder(folder, dest):
         raise ValueError('timestamp mismatch')
     payload=''.join(' '.join(r[k] for k in FIELDS)+'\n' for r in rows)
     output=[]
-    info=dict(experiment='V1158_HSE3_POST_STOP_SHADOW',hse3_control=False,source=folder.name,
+    info=dict(experiment='V1159AB1_HSE3_POST_STOP_SHADOW',hse3_control=False,source=folder.name,
               source_reason=meta['reason'],route_goal_reached=meta.get('route_goal_reached'),
               stop_ack=meta.get('stop_ack'),stationary_confirmed=meta.get('stationary_confirmed'),
               servo_mapping=meta['servo_mapping'],hse2_geometry=meta.get('hse2_geometry','off'),
@@ -98,7 +98,7 @@ def replay_folder(folder, dest):
 
 def archive(folder,side,rc):
     CAPTURES.mkdir(exist_ok=True)
-    archive=CAPTURES/(folder.name+'_V1159AB_SHADOW.tar.gz')
+    archive=CAPTURES/(folder.name+'_V1159AB1_SHADOW.tar.gz')
     if archive.exists():raise FileExistsError(str(archive))
     with tempfile.NamedTemporaryFile(dir=CAPTURES,suffix='.tmp',delete=False) as f:
         tmp=Path(f.name)

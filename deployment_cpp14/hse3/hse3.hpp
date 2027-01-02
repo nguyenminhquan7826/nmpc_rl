@@ -91,18 +91,24 @@ public:
     j[3]=gradient();
     return mapped(j);
   }
-  unsigned rows=0, rejected=0, zero_rows=0;
+  unsigned rows=0, rejected=0, zero_rows=0, imu_newer_rows=0;
+  const char* fault_reason="none";
   bool rest=false;
   double speed=0,bias=0,filtered_v=0;
   std::array<double,5> nis{}, innovation{}, variance{};
   const M& covariance() const {return P;}
   Pose pose{};
   bool update(const Telemetry& t,const Pose& raw){
-    // This filter expects HSE TEL2, with IMU timestamp at or before encoder.
-    // Unsigned deltas also accept the legitimate 32-bit rollover.
-    if(!geometry || !(cal.scale>.8 && cal.scale<1.1 && std::abs(cal.turn)<.06 && std::abs(cal.bend)<.04 && cal.heading>=.98 && cal.heading<1.05))return false;
-    if(t.enc_ms-t.imu_ms>50 || (!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y))))return false;
-    if(!std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed))return false;
+    if(!geometry || !(cal.scale>.8 && cal.scale<1.1 && std::abs(cal.turn)<.06 && std::abs(cal.bend)<.04 && cal.heading>=.98 && cal.heading<1.05)){fault_reason="configuration";return false;}
+    fault_reason="none";
+    HseSampleTiming timing;
+    if(const char* error=hse_sample_timing(t,last,rows!=0,timing)){
+      fault_reason=error;return false;
+    }
+    if((!rows && (!std::isfinite(raw.x)||!std::isfinite(raw.y)))||
+       !std::isfinite(raw.r)||!std::isfinite(raw.yaw)||!std::isfinite(t.speed)){
+      fault_reason="nonfinite_input";return false;
+    }
     nis.fill(-1);innovation.fill(0);variance.fill(-1);rejected=0;
     if(!rows){
       origin=raw.yaw;
@@ -115,31 +121,38 @@ public:
       for(int i=0;i<8;i++)P[i][i]=sd[i]*sd[i];
       active=t.pwm!=0||std::abs(t.speed)>=1e-6;
     } else {
-      uint32_t dt=t.enc_ms-last.enc_ms, ti=t.imu_ms-last.enc_ms;
-      if(dt==0||dt>200||ti>dt||t.imu_ms-last.imu_ms==0||
-         t.imu_ms-last.imu_ms>200||t.sequence-last.sequence!=1)return false;
       // PWM can be zero when coasting or in a PTY. Never relearn the
       // pre-start bias once motion has been observed.
       active=active||t.pwm!=0||t.total_ticks!=last.total_ticks||std::abs(t.speed)>=1e-6;
       quiet=(!active&&t.total_ticks==last.total_ticks&&std::abs(t.speed)<1e-6&&std::abs(raw.r)<.03)?quiet+1:0;
       rest=quiet>=10;
-      predict(.001*ti);
-      if(rest){
-        observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
-      }else observe(0,4,raw.r,.012,true);
-      if(rows%5==0)observe(1,2,origin+cal.heading*(raw.yaw-origin),.020);
-      predict(.001*(dt-ti));
-      const unsigned i=(rows-std::min(rows,3u))%4;
-      const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
-      const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
-      speed=dn*HseCalibration::nominal/(.001*(t.enc_ms-times[i]));
-      observe(2,3,speed,rest?.001:.006+.002*std::min(1.,std::abs(x[4])/.3));
+      // Apply observations at their own timestamp and propagate only forward.
+      // Preserve the previous gyro-before-encoder order for coincident samples.
+      auto imu_update=[&](){
+        if(rest){
+          observe(3,4,0,.001);observe(4,5,raw.r,.002);++zero_rows;
+        }else observe(0,4,raw.r,.012,true);
+        if(rows%5==0)observe(1,2,origin+cal.heading*(raw.yaw-origin),.020);
+      };
+      auto encoder_update=[&](){
+        const unsigned i=(rows-std::min(rows,3u))%4;
+        const uint32_t diff=uint32_t(t.total_ticks)-uint32_t(ticks[i]);
+        const int64_t dn=diff<=0x7fffffffU?int64_t(diff):int64_t(diff)-4294967296LL;
+        speed=dn*HseCalibration::nominal/(.001*(t.enc_ms-times[i]));
+        observe(2,3,speed,rest?.001:.006+.002*std::min(1.,std::abs(x[4])/.3));
+      };
+      predict(.001*timing.first_ms);
+      if(timing.imu_first)imu_update();else encoder_update();
+      predict(.001*timing.second_ms);
+      if(timing.imu_first)encoder_update();else imu_update();
       speed=x[6]*speed+x[7]*x[4]+cal.bend*bend_rate();
-      travel+=.0005*dt*(filtered_v+velocity());
+      travel+=.0005*(timing.first_ms+timing.second_ms)*(filtered_v+velocity());
     }
     ticks[rows%4]=t.total_ticks;times[rows%4]=t.enc_ms;
     last=t;++rows;
-    for(int i=0;i<8;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0)return false;
+    for(int i=0;i<8;i++)if(!std::isfinite(x[i])||!std::isfinite(P[i][i])||P[i][i]<=0){
+      fault_reason="nonfinite_state_or_covariance";return false;
+    }
     pose=raw;pose.travel=travel;pose.x=x[0]+HseCalibration::lever*std::cos(x[2]);pose.y=x[1]+HseCalibration::lever*std::sin(x[2]);
     pose.yaw=x[2];pose.r=x[4];pose.vy=HseCalibration::lever*x[4];bias=x[5];filtered_v=velocity();
     servo_valid=t.servo_deg>=45 && t.servo_deg<=105 && filtered_v>.08;
@@ -148,7 +161,8 @@ public:
       HardwareLimits l{};l.lut1155=diagnostic_lut;l.servo_sign=-1;
       servo_residual=pose.r-filtered_v*std::tan(calibrated_angle(t.servo_deg,l))/.25;
     }
-    if(!std::isfinite(travel)||!std::isfinite(filtered_v))return false;
+    if(!std::isfinite(travel)||!std::isfinite(filtered_v)){fault_reason="nonfinite_output";return false;}
+    if(timing.imu_offset>0)++imu_newer_rows;
     return true;
   }
 };
