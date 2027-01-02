@@ -17,7 +17,7 @@ void require(bool ok, const std::string &message) {
     throw std::invalid_argument(message);
 }
 } // namespace
-FixedNmpc::FixedNmpc(const Values &input, bool dynamic_weights)
+FixedNmpc::FixedNmpc(const Values &input, bool dynamic_weights, bool bounded_tracking)
     : data_(input), n_(0), dynamic_(dynamic_weights) {
   auto field = [&](const std::string &key, int size,
                    bool bounds = false) -> const std::vector<double> & {
@@ -125,6 +125,14 @@ FixedNmpc::FixedNmpc(const Values &input, bool dynamic_weights)
   evaluation_ =
       casadi::Function("evaluation", {z, P}, {cost, g, SX::gradient(cost, z), SX::jacobian(g, z)});
   casadi::Dict qp{{"print_header", false}, {"print_iter", false}};
+  // V11.5.9A: bound QRQP work only in the positive-speed tracking domain.
+  // Keep error_on_fail and the SQP success/constraint checks unchanged.
+  // This is an iteration cap, NOT a preemptive wall-clock timeout.
+  if (bounded_tracking) {
+    qp["max_iter"] = 100;
+    qp["print_info"] = false;
+    qp["print_lincomb"] = false;
+  }
   casadi::Dict opts{{"qpsol", "qrqp"},       {"max_iter", static_cast<int>(iterations)},
                     {"print_header", false}, {"print_iteration", false},
                     {"print_status", false}, {"print_time", false},
@@ -184,6 +192,7 @@ std::vector<double> FixedNmpc::predict(const std::vector<double> &state,
   return result;
 }
 Values FixedNmpc::evaluate_and_solve(double first_accel_upper, bool lock_steering) {
+  status_ = "evaluation_not_completed";
   auto ev = evaluation_(std::vector<DM>{DM(data_.at("guess")), DM(parameters_)});
   Values out{
       {"parameters", parameters_},

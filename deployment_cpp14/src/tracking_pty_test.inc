@@ -522,6 +522,20 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   if(full_route)timing.reserve(8192);
   PacketTime dummy{}, *selected_time=nullptr;
   bool timing_ok=true;
+  // Bounded RAM evidence of retry/failed proposals; final failure is retained
+  // separately from earlier recovered retries. Write only after the stop loop.
+  struct CapturedSolve {
+    unsigned long proposal=0;
+    std::uint32_t packet=0;
+    double proposal_ms=0;
+    bool exceeded=false, skipped=false;
+    std::vector<SolverAttemptTrace> attempts;
+  };
+  std::vector<CapturedSolve> recovered_solves;
+  recovered_solves.reserve(16);
+  CapturedSolve terminal_solve;
+  unsigned dropped_solves=0;
+  bool saw_terminal_solve=false;
   auto consume=[&](const std::string &line,double received) {
     Ack a{};
     if (line.compare(0,4,"ACK,")==0) {
@@ -1382,6 +1396,18 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
         if (flow.proposal_count()!=count_before) {
           const auto &step=flow.proposal();
           const auto &sample=flow.selected_sample();
+          if (full_route && (!step.success || step.retry.attempts>1) && !step.reached) {
+            CapturedSolve captured;
+            captured.proposal=flow.proposal_count();
+            captured.packet=sample.sequence;
+            captured.proposal_ms=proposal_ms;
+            captured.exceeded=step.retry.exceeded_budget;
+            captured.skipped=step.retry.skipped_budget;
+            captured.attempts=step.solver_attempts;
+            if (!step.success) { terminal_solve=std::move(captured); saw_terminal_solve=true; }
+            else if(recovered_solves.size()<16) recovered_solves.push_back(std::move(captured));
+            else ++dropped_solves;
+          }
           controls<<begin<<','<<source<<','<<flow.proposal_count()<<','<<port.sequence+1
             <<','<<sample.sequence<<','<<sample.enc_ms<<','<<sample.imu_ms
             <<','<<step.success<<','<<step.reached<<','<<step.command.clipped
@@ -1445,6 +1471,35 @@ int run_tracking_pty(const Options &o, HardwareSession &session,
   }
   session.cancel();
   bool csv_ok=true;
+  if (full_route) {
+    bool trace_ok=true;
+    try {
+      std::ofstream trace(o.output+"/solver_attempts.csv");
+      ensure(bool(trace),"Cannot open solver attempt index");
+      trace<<std::setprecision(17)<<"proposal,packet,attempt,proposal_ms,attempt_ms,status_code,max_violation,success,exceeded_budget,skipped_budget,case_file,status_file\n";
+      auto save_attempts=[&](const CapturedSolve &row) {
+        for(std::size_t j=0;j<row.attempts.size();++j) {
+          const auto &a=row.attempts[j];
+          const auto stem=std::string("solver_case_")+std::to_string(row.proposal)+"_"+std::to_string(j+1);
+          write_numbers(o.output+"/"+stem+".txt","NMPC_SOLVER_CASE_V1159",a.input);
+          std::ofstream status(o.output+"/"+stem+".status.txt");
+          status<<a.status<<'\n';status.flush();
+          ensure(bool(status),"Cannot save solver status");
+          trace<<row.proposal<<','<<row.packet<<','<<j+1<<','<<row.proposal_ms<<','<<a.elapsed_ms
+               <<','<<a.code<<','<<a.violation<<','<<a.success<<','<<row.exceeded<<','<<row.skipped
+               <<','<<stem<<".txt,"<<stem<<".status.txt\n";
+        }
+      };
+      for(const auto &row:recovered_solves)save_attempts(row);
+      if(saw_terminal_solve)save_attempts(terminal_solve);
+      trace.flush();ensure(bool(trace),"Cannot save solver index");
+    } catch(const std::exception &e) {
+      trace_ok=false;std::cerr<<"Solver evidence incomplete: "<<e.what()<<'\n';
+    }
+    summary<<"v1159_solver_trace_ok="<<trace_ok<<"\nv1159_solver_trace_dropped="<<dropped_solves
+           <<"\nv1159_solver_qp_max_iter=100\n";
+    csv_ok=csv_ok&&trace_ok;
+  }
   for(auto f:{&states,&controls,&transitions,&velocity_log,&diag,&hse_log,&hse_diag})
     if(!f->finish())csv_ok=false;
   if(full_route){

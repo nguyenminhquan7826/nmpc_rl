@@ -103,7 +103,7 @@ HardwareSession::HardwareSession(const Numbers &m, const Numbers &c,
   config_["previous"] = previous_;
   config_["reference"] = ref.states;
   config_["guess"] = std::vector<double>(8 * n_, 0);
-  solver_.reset(new FixedNmpc(config_, true));
+  solver_.reset(new FixedNmpc(config_, true, tracking_retry_));
   tracker_.reset();
 }
 void HardwareSession::initialize_tracking(const Pose &p,
@@ -202,7 +202,9 @@ HardwareStep HardwareSession::propose(const Pose &p) {
   // follows the offline controller's rate-limited curvature rollout.
   auto attempt_guess = guess_;
   Values result;
+  step_.solver_attempts.reserve(2);
   auto attempt = [&]() {
+    const auto attempt_begin=Clock::now();
     const double accel_cap=drag_+(bench_speed_limit_-.0001-p.vx)/ts_;
     if(bench_command_constraint_ && bench_allow_steering_)
       project_tracking_guess(*solver_,config_,x,previous_,accel_cap,attempt_guess);
@@ -212,6 +214,27 @@ HardwareStep HardwareSession::propose(const Pose &p) {
       result = solver_->evaluate_and_solve(accel_cap, !bench_allow_steering_);
     } else {
       result = solver_->evaluate_and_solve();
+    }
+    if (tracking_retry_) {
+      SolverAttemptTrace trace;
+      trace.input=config_;
+      trace.input["state"]=x;
+      trace.input["previous"]=previous_;
+      trace.input["reference"]=ref.states;
+      trace.input["guess"]=attempt_guess;
+      trace.input["q"]=proposal.q;
+      trace.input["r"]=proposal.r;
+      trace.input["qf"]=proposal.p;
+      trace.input["first_accel_upper"]={bench_command_constraint_?accel_cap:
+          std::numeric_limits<double>::infinity()};
+      trace.input["lock_steering"]={bench_command_constraint_&&!bench_allow_steering_?1.:0.};
+      trace.input["bounded_tracking"]={1.};
+      trace.elapsed_ms=ms(attempt_begin,Clock::now());
+      trace.code=result.at("solver_status_code").at(0);
+      trace.violation=result.at("max_violation").at(0);
+      trace.success=result.at("success").at(0)==1.;
+      trace.status=solver_->status().substr(0,8192);
+      step_.solver_attempts.push_back(std::move(trace));
     }
     return result;
   };

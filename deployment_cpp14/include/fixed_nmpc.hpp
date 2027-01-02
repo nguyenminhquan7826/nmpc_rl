@@ -9,7 +9,8 @@ using Values = std::map<std::string, std::vector<double>>;
 // Offline native solver. No serial connection or actuator side effects.
 class FixedNmpc {
 public:
-  explicit FixedNmpc(const Values &input, bool dynamic_weights = false);
+  explicit FixedNmpc(const Values &input, bool dynamic_weights = false,
+                     bool bounded_tracking = false);
   void set_step(const std::vector<double> &state, const std::vector<double> &previous,
                 const std::vector<double> &reference, const std::vector<double> &guess,
                 const std::vector<double> &q, const std::vector<double> &r,

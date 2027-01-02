@@ -22,6 +22,8 @@ rm -f build/hse2_x2_{fixed,actor_adapt,critic_adapt,full_adapt}_pty.sha256 build
 source tools/hse2_manifest.sh
 python3 tools/restore_v11.py --check
 bash tools/check_v112.sh
+cmake --build build --target v1159_solver_probe -j2
+python3 v1159/test_v1159.py
 g++ -std=c++14 -O2 -Iinclude tests/test_servo1155.cpp src/{hardware_control,telemetry}.cpp -o build/test_servo1155
 build/test_servo1155
 

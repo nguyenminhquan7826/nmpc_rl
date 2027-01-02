@@ -1,0 +1,105 @@
+{
+  "version": "V1159B_SHADOW_ONLY",
+  "control": false,
+  "wheelbase_m": 0.25,
+  "groups": {
+    "V1155A": {
+      "offset": -0.02863432145091796,
+      "left_gain": 0.9743044000790352,
+      "right_gain": 0.8334933235924331,
+      "steady_n": 150,
+      "steady_left_n": 138,
+      "steady_right_n": 2,
+      "steady_servo_min": 46,
+      "steady_servo_max": 83,
+      "lag_s": 0.16,
+      "monotone": true,
+      "fit_scope": "dynamic effective curvature, not static calibration or mechanical angle"
+    },
+    "legacy": {
+      "offset": -0.05635039721737924,
+      "left_gain": 0.9143166243385035,
+      "right_gain": 0.6804381043753821,
+      "steady_n": 189,
+      "steady_left_n": 68,
+      "steady_right_n": 46,
+      "steady_servo_min": 45,
+      "steady_servo_max": 94,
+      "lag_s": 0.16,
+      "monotone": true,
+      "fit_scope": "dynamic effective curvature, not static calibration or mechanical angle"
+    }
+  },
+  "folds": [
+    {
+      "mapping": "V1155A",
+      "held_out": "A_actor",
+      "n": 441,
+      "baseline_dps": 2.984846029031268,
+      "candidate_dps": 2.890014063058384,
+      "steady_n": 33,
+      "steady_baseline_dps": 1.5828648251434636,
+      "steady_candidate_dps": 1.3735023670095896
+    },
+    {
+      "mapping": "V1155A",
+      "held_out": "A_critic",
+      "n": 442,
+      "baseline_dps": 3.835246539941536,
+      "candidate_dps": 3.5551669544469013,
+      "steady_n": 49,
+      "steady_baseline_dps": 1.8962511947405247,
+      "steady_candidate_dps": 1.0491746665712516
+    },
+    {
+      "mapping": "V1155A",
+      "held_out": "A_fixed",
+      "n": 441,
+      "baseline_dps": 3.7999276855090987,
+      "candidate_dps": 3.5455715021094534,
+      "steady_n": 30,
+      "steady_baseline_dps": 1.830645587245236,
+      "steady_candidate_dps": 1.3392840386134266
+    },
+    {
+      "mapping": "V1155A",
+      "held_out": "A_full",
+      "n": 443,
+      "baseline_dps": 4.161994347680432,
+      "candidate_dps": 3.8514129684755005,
+      "steady_n": 38,
+      "steady_baseline_dps": 1.716797956472278,
+      "steady_candidate_dps": 1.029063492654211
+    },
+    {
+      "mapping": "legacy",
+      "held_out": "B",
+      "n": 1008,
+      "baseline_dps": 4.840310089954322,
+      "candidate_dps": 3.887756906832305,
+      "steady_n": 88,
+      "steady_baseline_dps": 3.0124339185540143,
+      "steady_candidate_dps": 1.0529473063826802
+    },
+    {
+      "mapping": "legacy",
+      "held_out": "C",
+      "n": 1370,
+      "baseline_dps": 4.975016401738836,
+      "candidate_dps": 4.233000240801579,
+      "steady_n": 60,
+      "steady_baseline_dps": 2.748174630762839,
+      "steady_candidate_dps": 1.204043905908944
+    },
+    {
+      "mapping": "legacy",
+      "held_out": "D",
+      "n": 1735,
+      "baseline_dps": 4.7215355049904435,
+      "candidate_dps": 4.083756751454375,
+      "steady_n": 41,
+      "steady_baseline_dps": 2.615471888136014,
+      "steady_candidate_dps": 2.603216691007407
+    }
+  ]
+}

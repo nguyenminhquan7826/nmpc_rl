@@ -7,6 +7,14 @@
 #include "tracking_retry.hpp"
 #include "tracking_lifecycle.hpp"
 namespace deployment {
+// Exact inputs of at most two solve attempts in one proposal. Retained in RAM
+// and only written after STOP supervision; no disk I/O inside the solver.
+struct SolverAttemptTrace {
+  Numbers input;
+  double elapsed_ms=0, code=-1, violation=-1;
+  bool success=false;
+  std::string status;
+};
 struct HardwareStep {
   std::vector<double> state, reference, error, observation, q, r, p, control,
       applied, mu, sigma, latent;
@@ -14,6 +22,7 @@ struct HardwareStep {
   double progress = 0, cte = 0, solve_ms = 0;
   bool success = false, reached = false;
   RetryReport retry;
+  std::vector<SolverAttemptTrace> solver_attempts;
   double reference_ms = 0, feature_ms = 0, actor_proposal_ms = 0,
          command_mapping_ms = 0, warm_start_ms = 0;
 };

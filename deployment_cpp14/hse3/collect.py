@@ -15,6 +15,8 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 RUNS=ROOT/'hardware_runs'
 CAPTURES=ROOT/'hse3_captures'
+sys.path.insert(0,str(ROOT/'v1159'))
+from steering_shadow import process as steering_shadow
 FIELDS='packet_seq enc_ms imu_ms reported_ticks reported_pwm physical_vx raw_x raw_y raw_yaw raw_r reported_servo'.split()
 OUT='x_cg y_cg yaw vx r bias rejected servo_valid servo_residual_rps old_x old_y old_yaw travel nis_r nis_heading nis_speed nis_rest nis_bias'.split()
 CANDIDATES={
@@ -96,7 +98,7 @@ def replay_folder(folder, dest):
 
 def archive(folder,side,rc):
     CAPTURES.mkdir(exist_ok=True)
-    archive=CAPTURES/(folder.name+'_V1158_SHADOW.tar.gz')
+    archive=CAPTURES/(folder.name+'_V1159AB_SHADOW.tar.gz')
     if archive.exists():raise FileExistsError(str(archive))
     with tempfile.NamedTemporaryFile(dir=CAPTURES,suffix='.tmp',delete=False) as f:
         tmp=Path(f.name)
@@ -121,6 +123,13 @@ def collect(folder,rc):
         side.mkdir(exist_ok=True)
         (side/'replay_error.txt').write_text(str(e)+'\n')
         print('HSE3 replay incomplete:',e,file=sys.stderr)
+        okay=False
+    try:
+        steering_shadow(folder,side/'steering_v1159b')
+    except Exception as e:
+        side.mkdir(exist_ok=True)
+        (side/'steering_replay_error.txt').write_text(str(e)+'\n')
+        print('V1159B steering replay incomplete:',e,file=sys.stderr)
         okay=False
     archive(folder,side,rc)
     return okay
